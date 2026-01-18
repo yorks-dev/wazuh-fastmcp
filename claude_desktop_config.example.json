@@ -1,0 +1,21 @@
+{
+    "mcpServers": {
+        "wazuh": {
+            "command": "python",
+            "args": [
+                "/Users/ayushdutta/dev/Cyster/mcp_server_wazuh_2025/mcp_stdio_server.py"
+            ],
+            "env": {
+                "WAZUH_API_HOST": "https://your-wazuh-manager",
+                "WAZUH_API_PORT": "55000",
+                "WAZUH_API_USERNAME": "wazuh-wui",
+                "WAZUH_API_PASSWORD": "your-password",
+                "WAZUH_INDEXER_HOST": "https://your-wazuh-indexer",
+                "WAZUH_INDEXER_PORT": "9200",
+                "WAZUH_INDEXER_USERNAME": "admin",
+                "WAZUH_INDEXER_PASSWORD": "your-indexer-password",
+                "OPENAI_API_KEY": "sk-your-openai-key"
+            }
+        }
+    }
+}

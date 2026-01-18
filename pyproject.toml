@@ -1,0 +1,7 @@
+[project]
+name = "mcp-server-wazuh-2025"
+version = "0.1.0"
+description = "MCP Server"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
