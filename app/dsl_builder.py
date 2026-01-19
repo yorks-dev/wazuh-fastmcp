@@ -34,19 +34,10 @@ logger.setLevel(logging.DEBUG)
 # ============================================================================
 
 # Fields that need .keyword suffix for exact matching
-KEYWORD_FIELDS = {
-    "agent.name",
-    "agent.id",
-    "agent.ip",
-    "rule.id",
-    "rule.description",
-    "data.srcip",
-    "data.dstip",
-    "data.srcuser",
-    "data.dstuser",
-    "location",
-    "manager.name",
-}
+# NOTE: Wazuh index mapping shows ALL standard fields (agent.*, rule.*, data.*, etc.)
+# are already mapped as keyword type - no .keyword suffix needed!
+# Only keep this set for potential custom fields that might be added later
+KEYWORD_FIELDS = set()
 
 
 def field_to_keyword(field: str) -> str:

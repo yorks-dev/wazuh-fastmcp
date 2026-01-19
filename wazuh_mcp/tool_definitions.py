@@ -17,53 +17,13 @@ TOOL_DEFINITIONS: List[Dict[str, Any]] = [
     # -------------------------------------------------------------------------
     {
         "name": "wazuh_get_alerts",
-        "description": "Get security alerts from Wazuh. Returns alert details including rule info, agent, and timestamp.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "limit": {
-                    "type": "integer",
-                    "description": "Maximum number of alerts to retrieve (default: 10)",
-                    "default": 10
-                },
-                "severity": {
-                    "type": "integer",
-                    "description": "Minimum severity level (1-15, where 12+ is critical)"
-                },
-                "agent_id": {
-                    "type": "string",
-                    "description": "Filter by specific agent ID"
-                }
-            }
-        }
+        "description": "Get comprehensive 7-day security alert summary with week-over-week comparison. Returns total alerts, severity breakdown (Critical/High/Medium/Low), top 5 rules, top 5 agents, and trend analysis. Same as wazuh_get_alert_summary.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_get_alert_summary",
-        "description": "Get a summary of recent Wazuh alerts with statistics and trends.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "hours": {
-                    "type": "integer",
-                    "description": "Look back period in hours (default: 24)",
-                    "default": 24
-                }
-            }
-        }
-    },
-    {
-        "name": "wazuh_get_alert_details",
-        "description": "Get detailed information about a specific alert by ID.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "alert_id": {
-                    "type": "string",
-                    "description": "The alert ID to retrieve"
-                }
-            },
-            "required": ["alert_id"]
-        }
+        "description": "Get a comprehensive 7-day security alert summary with week-over-week comparison. Shows total alerts, severity breakdown, top rules, top agents, and trends.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_advanced_search",
@@ -116,10 +76,17 @@ EXAMPLES:
                     "type": "object",
                     "description": "Time range (required)",
                     "properties": {
-                        "from": {"type": "string", "description": "Start: ISO 8601 or 'now-1h', 'now-24h', 'now-7d'"},
-                        "to": {"type": "string", "description": "End: ISO 8601 or 'now'", "default": "now"}
+                        "from": {
+                            "type": "string",
+                            "description": "Start: ISO 8601 or 'now-1h', 'now-24h', 'now-7d'",
+                        },
+                        "to": {
+                            "type": "string",
+                            "description": "End: ISO 8601 or 'now'",
+                            "default": "now",
+                        },
                     },
-                    "required": ["from"]
+                    "required": ["from"],
                 },
                 "filters": {
                     "type": "array",
@@ -128,11 +95,29 @@ EXAMPLES:
                         "type": "object",
                         "properties": {
                             "field": {"type": "string"},
-                            "op": {"type": "string", "enum": ["eq", "neq", "contains", "gt", "gte", "lt", "lte", "wildcard", "regex", "exists", "not_exists", "in", "not_in", "prefix"]},
-                            "value": {}
+                            "op": {
+                                "type": "string",
+                                "enum": [
+                                    "eq",
+                                    "neq",
+                                    "contains",
+                                    "gt",
+                                    "gte",
+                                    "lt",
+                                    "lte",
+                                    "wildcard",
+                                    "regex",
+                                    "exists",
+                                    "not_exists",
+                                    "in",
+                                    "not_in",
+                                    "prefix",
+                                ],
+                            },
+                            "value": {},
                         },
-                        "required": ["field", "op"]
-                    }
+                        "required": ["field", "op"],
+                    },
                 },
                 "must_not": {
                     "type": "array",
@@ -142,13 +127,13 @@ EXAMPLES:
                         "properties": {
                             "field": {"type": "string"},
                             "op": {"type": "string"},
-                            "value": {}
-                        }
-                    }
+                            "value": {},
+                        },
+                    },
                 },
                 "query_string": {
                     "type": "string",
-                    "description": "Full-text search (Lucene syntax, e.g., 'failed AND login')"
+                    "description": "Full-text search (Lucene syntax, e.g., 'failed AND login')",
                 },
                 "aggregations": {
                     "type": "array",
@@ -156,14 +141,36 @@ EXAMPLES:
                     "items": {
                         "type": "object",
                         "properties": {
-                            "name": {"type": "string", "description": "Name for this aggregation"},
-                            "type": {"type": "string", "enum": ["terms", "date_histogram", "stats", "avg", "sum", "min", "max", "count", "cardinality"]},
+                            "name": {
+                                "type": "string",
+                                "description": "Name for this aggregation",
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "terms",
+                                    "date_histogram",
+                                    "stats",
+                                    "avg",
+                                    "sum",
+                                    "min",
+                                    "max",
+                                    "count",
+                                    "cardinality",
+                                ],
+                            },
                             "field": {"type": "string"},
-                            "size": {"type": "integer", "description": "For terms: number of buckets"},
-                            "calendar_interval": {"type": "string", "description": "For date_histogram: 1m, 1h, 1d, 1w, 1M"}
+                            "size": {
+                                "type": "integer",
+                                "description": "For terms: number of buckets",
+                            },
+                            "calendar_interval": {
+                                "type": "string",
+                                "description": "For date_histogram: 1m, 1h, 1d, 1w, 1M",
+                            },
                         },
-                        "required": ["name", "type"]
-                    }
+                        "required": ["name", "type"],
+                    },
                 },
                 "sort": {
                     "type": "array",
@@ -172,26 +179,25 @@ EXAMPLES:
                         "type": "object",
                         "properties": {
                             "field": {"type": "string"},
-                            "order": {"type": "string", "enum": ["asc", "desc"]}
-                        }
-                    }
+                            "order": {"type": "string", "enum": ["asc", "desc"]},
+                        },
+                    },
                 },
                 "size": {
                     "type": "integer",
                     "description": "Max results (0 for aggregations only)",
                     "default": 100,
-                    "maximum": 500
+                    "maximum": 500,
                 },
                 "indices": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "default": ["wazuh-alerts-*"]
-                }
+                    "default": ["wazuh-alerts-*"],
+                },
             },
-            "required": ["time"]
-        }
+            "required": ["time"],
+        },
     },
-    
     # -------------------------------------------------------------------------
     # AGENT TOOLS (6)
     # -------------------------------------------------------------------------
@@ -204,10 +210,10 @@ EXAMPLES:
                 "status": {
                     "type": "string",
                     "description": "Filter by status: active, disconnected, pending, never_connected",
-                    "enum": ["active", "disconnected", "pending", "never_connected"]
+                    "enum": ["active", "disconnected", "pending", "never_connected"],
                 }
-            }
-        }
+            },
+        },
     },
     {
         "name": "wazuh_get_agent_details",
@@ -217,11 +223,11 @@ EXAMPLES:
             "properties": {
                 "agent_id": {
                     "type": "string",
-                    "description": "Agent ID to retrieve details for"
+                    "description": "Agent ID to retrieve details for",
                 }
             },
-            "required": ["agent_id"]
-        }
+            "required": ["agent_id"],
+        },
     },
     {
         "name": "wazuh_get_agent_processes",
@@ -231,16 +237,16 @@ EXAMPLES:
             "properties": {
                 "agent_id": {
                     "type": "string",
-                    "description": "Agent ID to query processes for"
+                    "description": "Agent ID to query processes for",
                 },
                 "limit": {
                     "type": "integer",
                     "description": "Maximum number of processes to return",
-                    "default": 100
-                }
+                    "default": 100,
+                },
             },
-            "required": ["agent_id"]
-        }
+            "required": ["agent_id"],
+        },
     },
     {
         "name": "wazuh_get_agent_ports",
@@ -250,11 +256,11 @@ EXAMPLES:
             "properties": {
                 "agent_id": {
                     "type": "string",
-                    "description": "Agent ID to query ports for"
+                    "description": "Agent ID to query ports for",
                 }
             },
-            "required": ["agent_id"]
-        }
+            "required": ["agent_id"],
+        },
     },
     {
         "name": "wazuh_get_agent_hardware",
@@ -264,21 +270,17 @@ EXAMPLES:
             "properties": {
                 "agent_id": {
                     "type": "string",
-                    "description": "Agent ID to query hardware info for"
+                    "description": "Agent ID to query hardware info for",
                 }
             },
-            "required": ["agent_id"]
-        }
+            "required": ["agent_id"],
+        },
     },
     {
         "name": "wazuh_get_agent_groups",
         "description": "Get all agent groups and their members.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
-    
     # -------------------------------------------------------------------------
     # VULNERABILITY TOOLS (3)
     # -------------------------------------------------------------------------
@@ -290,21 +292,21 @@ EXAMPLES:
             "properties": {
                 "agent_id": {
                     "type": "string",
-                    "description": "Agent ID to query vulnerabilities for"
+                    "description": "Agent ID to query vulnerabilities for",
                 },
                 "severity": {
                     "type": "string",
                     "description": "Filter by severity: Critical, High, Medium, Low",
-                    "enum": ["Critical", "High", "Medium", "Low"]
+                    "enum": ["Critical", "High", "Medium", "Low"],
                 },
                 "limit": {
                     "type": "integer",
                     "description": "Maximum vulnerabilities to return",
-                    "default": 50
-                }
+                    "default": 50,
+                },
             },
-            "required": ["agent_id"]
-        }
+            "required": ["agent_id"],
+        },
     },
     {
         "name": "wazuh_get_critical_vulnerabilities",
@@ -315,20 +317,16 @@ EXAMPLES:
                 "limit": {
                     "type": "integer",
                     "description": "Maximum vulnerabilities to return",
-                    "default": 100
+                    "default": 100,
                 }
-            }
-        }
+            },
+        },
     },
     {
         "name": "wazuh_get_vulnerability_summary",
         "description": "Get vulnerability statistics and summary across all agents.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
-    
     # -------------------------------------------------------------------------
     # RULES & DECODERS TOOLS (3)
     # -------------------------------------------------------------------------
@@ -338,17 +336,14 @@ EXAMPLES:
         "inputSchema": {
             "type": "object",
             "properties": {
-                "level": {
-                    "type": "integer",
-                    "description": "Filter by rule level"
-                },
+                "level": {"type": "integer", "description": "Filter by rule level"},
                 "limit": {
                     "type": "integer",
                     "description": "Maximum rules to return",
-                    "default": 100
-                }
-            }
-        }
+                    "default": 100,
+                },
+            },
+        },
     },
     {
         "name": "wazuh_get_rule_details",
@@ -356,13 +351,10 @@ EXAMPLES:
         "inputSchema": {
             "type": "object",
             "properties": {
-                "rule_id": {
-                    "type": "string",
-                    "description": "Rule ID to retrieve"
-                }
+                "rule_id": {"type": "string", "description": "Rule ID to retrieve"}
             },
-            "required": ["rule_id"]
-        }
+            "required": ["rule_id"],
+        },
     },
     {
         "name": "wazuh_get_decoders",
@@ -373,46 +365,33 @@ EXAMPLES:
                 "limit": {
                     "type": "integer",
                     "description": "Maximum decoders to return",
-                    "default": 100
+                    "default": 100,
                 }
-            }
-        }
+            },
+        },
     },
-    
     # -------------------------------------------------------------------------
     # MANAGER STATS TOOLS (6)
     # -------------------------------------------------------------------------
     {
         "name": "wazuh_get_manager_stats",
         "description": "Get Wazuh manager analysis daemon statistics.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_get_remoted_stats",
         "description": "Get remote daemon statistics (agent connections).",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_get_log_collector_stats",
         "description": "Get log collector daemon statistics.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_get_weekly_stats",
         "description": "Get weekly statistics summary.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_search_manager_logs",
@@ -420,22 +399,19 @@ EXAMPLES:
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "Search query for logs"
-                },
+                "query": {"type": "string", "description": "Search query for logs"},
                 "level": {
                     "type": "string",
                     "description": "Log level: info, warning, error, debug",
-                    "enum": ["info", "warning", "error", "debug"]
+                    "enum": ["info", "warning", "error", "debug"],
                 },
                 "limit": {
                     "type": "integer",
                     "description": "Maximum log entries to return",
-                    "default": 100
-                }
-            }
-        }
+                    "default": 100,
+                },
+            },
+        },
     },
     {
         "name": "wazuh_get_error_logs",
@@ -446,40 +422,29 @@ EXAMPLES:
                 "limit": {
                     "type": "integer",
                     "description": "Maximum log entries to return",
-                    "default": 50
+                    "default": 50,
                 }
-            }
-        }
+            },
+        },
     },
-    
     # -------------------------------------------------------------------------
     # CLUSTER TOOLS (3)
     # -------------------------------------------------------------------------
     {
         "name": "wazuh_get_cluster_health",
         "description": "Get Wazuh cluster health status.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_get_cluster_nodes",
         "description": "Get list of nodes in the Wazuh cluster.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_get_cluster_config",
         "description": "Get cluster configuration.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
-    
     # -------------------------------------------------------------------------
     # COMPLIANCE/SCA TOOLS (2)
     # -------------------------------------------------------------------------
@@ -491,11 +456,11 @@ EXAMPLES:
             "properties": {
                 "agent_id": {
                     "type": "string",
-                    "description": "Agent ID to query SCA for"
+                    "description": "Agent ID to query SCA for",
                 }
             },
-            "required": ["agent_id"]
-        }
+            "required": ["agent_id"],
+        },
     },
     {
         "name": "wazuh_get_fim_events",
@@ -505,36 +470,29 @@ EXAMPLES:
             "properties": {
                 "agent_id": {
                     "type": "string",
-                    "description": "Agent ID to query FIM for"
+                    "description": "Agent ID to query FIM for",
                 },
                 "limit": {
                     "type": "integer",
                     "description": "Maximum events to return",
-                    "default": 100
-                }
+                    "default": 100,
+                },
             },
-            "required": ["agent_id"]
-        }
+            "required": ["agent_id"],
+        },
     },
-    
     # -------------------------------------------------------------------------
     # SYSTEM TOOLS (3)
     # -------------------------------------------------------------------------
     {
         "name": "wazuh_restart_manager",
         "description": "Restart the Wazuh Manager service.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "mcp_health_check",
         "description": "Check health of MCP server and Wazuh connectivity.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {}
-        }
+        "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "wazuh_get_configuration",
@@ -544,10 +502,15 @@ EXAMPLES:
             "properties": {
                 "section": {
                     "type": "string",
-                    "description": "Configuration section to retrieve"
+                    "description": "Configuration section to retrieve",
                 }
-            }
-        }
+            },
+        },
+    },
+    {
+        "name": "wazuh_reconnect",
+        "description": "Re-authenticate to Wazuh server. Use this if you get authentication errors or token expiration messages.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
 ]
 

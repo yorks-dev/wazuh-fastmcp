@@ -13,8 +13,7 @@
                 "WAZUH_INDEXER_HOST": "https://your-wazuh-indexer",
                 "WAZUH_INDEXER_PORT": "9200",
                 "WAZUH_INDEXER_USERNAME": "admin",
-                "WAZUH_INDEXER_PASSWORD": "your-indexer-password",
-                "OPENAI_API_KEY": "sk-your-openai-key"
+                "WAZUH_INDEXER_PASSWORD": "your-indexer-password"
             }
         }
     }
