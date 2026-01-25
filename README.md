@@ -11,6 +11,25 @@ Provides 30 tools + advanced DSL search for Claude Desktop to interact with Wazu
 - ✅ **Enhanced DSL Builder**: Full OpenSearch DSL with IP filtering (CIDR), date histograms, nested aggregations
 - ✅ **Claude Desktop Ready**: stdio transport for seamless integration
 
+## Architecture
+
+```mermaid
+graph TD
+    subgraph "Local Environment"
+        Client["Claude Desktop (MCP Client)"]
+        Server["Wazuh MCP Server (Stdio)"]
+    end
+
+    subgraph "Wazuh Infrastructure"
+        API["Wazuh API (Manager)"]
+        Indexer["Wazuh Indexer (Search)"]
+    end
+
+    Client <-->|"JSON-RPC (stdio)"| Server
+    Server <-->|"HTTPS / REST"| API
+    Server <-->|"HTTPS / DSL"| Indexer
+```
+
 ## Quick Start
 
 ### 1. Install Dependencies
@@ -134,11 +153,15 @@ The `wazuh_advanced_search` tool supports:
 - `range`, `cidr`, `ip_range`
 
 ### Aggregations
-- `terms` - Group by field
-- `date_histogram` - Time series
-- `stats` - avg, min, max, sum
-- `cardinality` - Unique count
-- `percentiles` - Distribution
+- `terms` - Group by field (with configurable `size`)
+- `date_histogram` - Time series (supports `calendar_interval`, e.g., `1d`, `1h`)
+- `stats` - Numeric summary (avg, min, max, sum)
+- `cardinality` - Unique item counting
+- `percentiles` - Distribution analysis
+- `histogram` - Numeric bucketing
+
+### Field Mapping
+All standard Wazuh fields (`agent.*`, `rule.*`, `data.*`, `vulnerability.*`, etc.) are supported. No `.keyword` suffix is required for exact matching as the server handles mapping internally.
 
 ### Example Queries
 
@@ -177,22 +200,24 @@ python test_dsl_builder.py
 python test_dsl_comprehensive.py
 ```
 
-## Architecture
+## Troubleshooting
 
-```
-mcp_server_wazuh_2025/
-├── app/
-│   ├── config.py          # Settings & env vars
-│   ├── dsl_builder.py     # Enhanced DSL builder (18 operators)
-│   ├── es_client.py       # OpenSearch/Indexer client
-│   ├── schemas.py         # Pydantic models (operators, aggregations)
-│   ├── validators.py      # Input validation
-│   └── wazuh_client.py    # Wazuh API client (30 methods)
-├── mcp/
-│   ├── handlers.py        # 30 tool handlers
-│   └── tool_definitions.py # 30 tool schemas
-└── mcp_stdio_server.py    # Main MCP server (stdio transport)
-```
+### 1. Connection Refused
+- Ensure Wazuh API and Indexer are reachable from your host.
+- Verify ports (55000 for API, 9200 for Indexer) are open.
+- Check if `WAZUH_VERIFY_SSL` needs to be `False` for self-signed certificates.
+
+### 2. Authentication Failed
+- Double-check credentials in `.env` or Claude config.
+- Try the `wazuh_reconnect` tool if your session token expires.
+
+### 3. "No alerts found"
+- Verify your time range. Note that `now-24h` might be empty if no events occurred.
+- Check `INDEX_ALLOWLIST` in `app/config.py` if using custom indices.
+
+### 4. Claude Desktop Errors
+- Check logs in `~/Library/Logs/Claude/mcp.log`.
+- Ensure the path to `mcp_stdio_server.py` in `claude_desktop_config.json` is absolute.
 
 ## License
 
