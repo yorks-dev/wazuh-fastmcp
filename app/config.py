@@ -60,7 +60,7 @@ class Settings(BaseSettings):
         "vulnerability.published",
         "vulnerability.updated",
     ]
-    TIME_MAX_DAYS: int = 14
+    TIME_MAX_DAYS: int = 30
     MAX_LIMIT: int = 200
     DEFAULT_TZ: str = "UTC"
 

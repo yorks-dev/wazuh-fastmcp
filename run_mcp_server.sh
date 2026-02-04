@@ -1,12 +1,9 @@
 #!/bin/bash
 # MCP Server Wrapper Script
-# This script activates the virtual environment before running the MCP server
+# This script runs the MCP server using uv (recommended for this project).
 
 # Get the directory where this script is located
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 
-# Activate virtual environment
-source "${SCRIPT_DIR}/.venv/bin/activate"
-
-# Run the MCP server with the venv's Python
-exec python "${SCRIPT_DIR}/mcp_stdio_server.py"
+# Run the MCP server via uv so dependencies are resolved consistently.
+exec uv --directory "${SCRIPT_DIR}" run python "${SCRIPT_DIR}/mcp_stdio_server.py"

@@ -225,6 +225,9 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 
+# Codex (keep repo-scoped config out of git; it often contains secrets)
+.codex/config.toml
+
 # Marimo
 marimo/_static/
 marimo/_lsp/
