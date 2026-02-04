@@ -1,0 +1,182 @@
+[
+  {
+    "category": "Alerts",
+    "tool": "wazuh_get_alerts",
+    "status": "PASS",
+    "details": "(6160 alerts)"
+  },
+  {
+    "category": "Alerts",
+    "tool": "wazuh_get_alert_summary",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "Alerts",
+    "tool": "wazuh_advanced_search",
+    "status": "FAIL",
+    "details": ""
+  },
+  {
+    "category": "Agents",
+    "tool": "wazuh_get_agents",
+    "status": "PASS",
+    "details": "(3 agents)"
+  },
+  {
+    "category": "Agents",
+    "tool": "wazuh_get_agent_details",
+    "status": "PASS",
+    "details": "(agent 001)"
+  },
+  {
+    "category": "Agents",
+    "tool": "wazuh_get_agent_processes",
+    "status": "PASS",
+    "details": "(109 processes)"
+  },
+  {
+    "category": "Agents",
+    "tool": "wazuh_get_agent_ports",
+    "status": "PASS",
+    "details": "(55 ports)"
+  },
+  {
+    "category": "Agents",
+    "tool": "wazuh_get_agent_hardware",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "Agents",
+    "tool": "wazuh_get_agent_groups",
+    "status": "PASS",
+    "details": "(2 groups)"
+  },
+  {
+    "category": "Vulnerabilities",
+    "tool": "wazuh_get_vulnerabilities",
+    "status": "SKIP",
+    "details": "(Module not enabled)"
+  },
+  {
+    "category": "Vulnerabilities",
+    "tool": "wazuh_get_critical_vulnerabilities",
+    "status": "SKIP",
+    "details": "(Module not enabled)"
+  },
+  {
+    "category": "Vulnerabilities",
+    "tool": "wazuh_get_vulnerability_summary",
+    "status": "SKIP",
+    "details": "(Module not enabled)"
+  },
+  {
+    "category": "Rules",
+    "tool": "wazuh_get_rules_summary",
+    "status": "FAIL",
+    "details": ""
+  },
+  {
+    "category": "Rules",
+    "tool": "wazuh_get_rule_details",
+    "status": "PASS",
+    "details": "(rule 52002)"
+  },
+  {
+    "category": "Rules",
+    "tool": "wazuh_get_decoders",
+    "status": "FAIL",
+    "details": ""
+  },
+  {
+    "category": "Manager",
+    "tool": "wazuh_get_manager_stats",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "Manager",
+    "tool": "wazuh_get_remoted_stats",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "Manager",
+    "tool": "wazuh_get_log_collector_stats",
+    "status": "FAIL",
+    "details": ""
+  },
+  {
+    "category": "Manager",
+    "tool": "wazuh_get_weekly_stats",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "Manager",
+    "tool": "wazuh_search_manager_logs",
+    "status": "PASS",
+    "details": "(353 logs)"
+  },
+  {
+    "category": "Manager",
+    "tool": "wazuh_get_error_logs",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "Cluster",
+    "tool": "wazuh_get_cluster_health",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "Cluster",
+    "tool": "wazuh_get_cluster_nodes",
+    "status": "PASS",
+    "details": "(2 nodes)"
+  },
+  {
+    "category": "Cluster",
+    "tool": "wazuh_get_cluster_config",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "Compliance",
+    "tool": "wazuh_get_sca_results",
+    "status": "PASS",
+    "details": "(1 results)"
+  },
+  {
+    "category": "Compliance",
+    "tool": "wazuh_get_fim_events",
+    "status": "PASS",
+    "details": "(26676 events)"
+  },
+  {
+    "category": "System",
+    "tool": "mcp_health_check",
+    "status": "FAIL",
+    "details": ""
+  },
+  {
+    "category": "System",
+    "tool": "wazuh_get_configuration",
+    "status": "PASS",
+    "details": ""
+  },
+  {
+    "category": "System",
+    "tool": "wazuh_reconnect",
+    "status": "FAIL",
+    "details": ""
+  },
+  {
+    "category": "System",
+    "tool": "wazuh_restart_manager",
+    "status": "SKIP",
+    "details": "(Would restart manager)"
+  }
+]

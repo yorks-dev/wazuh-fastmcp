@@ -1,0 +1,181 @@
+================================================================================
+DSL BUILDER FLOW: QUERY → SEARCH PLAN → DSL
+================================================================================
+
+SAMPLE USER QUERY:
+------------------
+"Show me critical alerts from IP addresses starting with 192.168.* in the last 
+7 days, grouped by agent name"
+
+
+STEP 1: SEARCH PLAN GENERATION (by Claude LLM)
+================================================
+
+Claude reads the tool schema (wazuh_advanced_search) and constructs:
+
+{
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "filters": [
+    {
+      "field": "rule.level",
+      "op": "gte",
+      "value": 12
+    },
+    {
+      "field": "data.srcip",
+      "op": "wildcard",
+      "value": "192.168.*"
+    }
+  ],
+  "aggregations": [
+    {
+      "name": "by_agent",
+      "type": "terms",
+      "field": "agent.name",
+      "size": 10
+    }
+  ],
+  "size": 0
+}
+
+HOW IT'S GENERATED:
+-------------------
+1. Claude identifies TIME requirement: "last 7 days" → from: "now-7d"
+2. Claude identifies SEVERITY: "critical" → rule.level >= 12
+3. Claude identifies IP PATTERN: "192.168.*" → wildcard operator
+4. Claude identifies GROUPING: "grouped by agent" → aggregation type: terms
+5. Claude sets size=0 because user wants aggregations, not individual hits
+
+
+STEP 2: DSL TRANSLATION (by DSL Builder)
+==========================================
+
+The build_dsl() function applies hardcoded mapping rules:
+
+OUTPUT DSL:
+-----------
+{
+  "query": {
+    "bool": {
+      "filter": [
+        {
+          "range": {
+            "@timestamp": {
+              "gte": "now-7d",
+              "lte": "now"
+            }
+          }
+        },
+        {
+          "range": {
+            "rule.level": {
+              "gte": 12
+            }
+          }
+        },
+        {
+          "wildcard": {
+            "data.srcip": {
+              "value": "192.168.*",
+              "case_insensitive": true
+            }
+          }
+        }
+      ]
+    }
+  },
+  "aggs": {
+    "by_agent": {
+      "terms": {
+        "field": "agent.name",
+        "size": 10
+      }
+    }
+  },
+  "size": 0,
+  "sort": [
+    {
+      "@timestamp": {
+        "order": "desc"
+      }
+    }
+  ],
+  "track_total_hits": true
+}
+
+
+MAPPING EXPLANATION:
+====================
+
+SEARCH PLAN             →  DSL STRUCTURE           →  REASON
+--------------------------------------------------------------------------------
+time.from: "now-7d"     →  query.bool.filter[0]    →  Always first filter
+time.to: "now"          →  .range.@timestamp       →  Time range query
+
+filters[0]              →  query.bool.filter[1]    →  Each filter becomes
+  field: "rule.level"   →  .range.rule.level       →  a clause in bool.filter
+  op: "gte"             →  {gte: 12}               →  Operator maps to range op
+  value: 12
+
+filters[1]              →  query.bool.filter[2]    →  Wildcard filter
+  field: "data.srcip"   →  .wildcard.data.srcip    →  Pattern matching
+  op: "wildcard"        →  {value: "192.168.*"}    →  Wildcard DSL syntax
+  value: "192.168.*"
+
+aggregations[0]         →  aggs.by_agent           →  Aggregations live in
+  name: "by_agent"      →  .terms                  →  top-level "aggs" object
+  type: "terms"         →  {field: "agent.name"}   →  Grouping by field
+  field: "agent.name"
+  size: 10
+
+size: 0                 →  size: 0                 →  No hits, only aggregations
+
+(implicit)              →  sort: [...@timestamp]   →  Default sort by timestamp
+(implicit)              →  track_total_hits: true  →  Get accurate totals
+
+
+KEY TRANSLATION RULES:
+======================
+
+OPERATOR          →  DSL CLAUSE TYPE
+---------------------------------------
+eq                →  term
+neq               →  bool.must_not.term
+gte, lte, gt, lt  →  range
+contains          →  match
+wildcard          →  wildcard
+regex             →  regexp
+exists            →  exists
+in                →  terms
+not_in            →  bool.must_not.terms
+
+AGGREGATION TYPE  →  DSL AGG TYPE
+---------------------------------------
+terms             →  terms
+date_histogram    →  date_histogram
+stats             →  stats
+avg/sum/min/max   →  avg/sum/min/max
+cardinality       →  cardinality
+
+
+EXECUTION FLOW SUMMARY:
+=======================
+
+User Query (Natural Language)
+         ↓
+Claude reads JSON Schema (tool definition)
+         ↓
+Claude builds WazuhSearchPlan (structured JSON)
+         ↓
+DSL Builder applies mapping rules
+         ↓
+OpenSearch DSL (executable JSON)
+         ↓
+Execute against Wazuh Indexer
+         ↓
+Results returned to user
+
+================================================================================

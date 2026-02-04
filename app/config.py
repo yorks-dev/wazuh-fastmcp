@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List
 
 
@@ -9,7 +9,12 @@ class Settings(BaseSettings):
     OPENSEARCH_PASS: str
 
     # Allowed indices and fields (configurable but have defaults)
-    INDEX_ALLOWLIST: List[str] = ["wazuh-alerts-*", "wazuh-archives-*"]
+    INDEX_ALLOWLIST: List[str] = [
+        "wazuh-alerts-*",
+        "wazuh-archives-*",
+        "wazuh-states-vulnerabilities-*",  # Vulnerability detection results
+        "wazuh-states-inventory-*",  # Package/hotfix inventory for context
+    ]
     FIELD_ALLOWLIST: List[str] = [
         # Rule fields
         "rule.id",
@@ -42,7 +47,18 @@ class Settings(BaseSettings):
         "location",
         "full_log",
         "manager.name",
-        "vulnerability.severity",
+        # Vulnerability fields (wazuh-states-vulnerabilities-*)
+        "vulnerability.id",  # CVE ID
+        "vulnerability.severity",  # Critical/High/Medium/Low
+        "vulnerability.cvss.cvss2.base_score",
+        "vulnerability.cvss.cvss3.base_score",
+        "vulnerability.package.name",
+        "vulnerability.package.version",
+        "vulnerability.package.architecture",
+        "vulnerability.status",  # Fixed/Pending
+        "vulnerability.detection_time",
+        "vulnerability.published",
+        "vulnerability.updated",
     ]
     TIME_MAX_DAYS: int = 14
     MAX_LIMIT: int = 200
@@ -63,9 +79,7 @@ class Settings(BaseSettings):
     # SSL verification (self-signed cert handling)
     WAZUH_VERIFY_SSL: bool = False
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 
 settings = Settings()

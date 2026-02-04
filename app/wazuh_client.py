@@ -136,12 +136,18 @@ class WazuhClient:
         """Get detailed info about a specific agent"""
         if not self.token:
             await self.authenticate()
-        url = f"{self.wazuh_url}/agents/{agent_id}"
+        url = f"{self.wazuh_url}/agents"
         headers = {"Authorization": f"Bearer {self.token}"}
+        params = {"agents_list": agent_id}
         try:
-            response = await self.client.get(url, headers=headers)
+            response = await self.client.get(url, headers=headers, params=params)
             response.raise_for_status()
-            return response.json().get("data", {})
+            data = response.json().get("data", {})
+            affected_items = data.get("affected_items", [])
+            if affected_items:
+                return affected_items[0]
+            else:
+                return {"error": f"Agent {agent_id} not found"}
         except httpx.HTTPError as e:
             print(f"[!] Failed to get agent details: {e}")
             return {"error": str(e)}

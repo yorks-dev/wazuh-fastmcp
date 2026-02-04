@@ -67,7 +67,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
   "mcpServers": {
     "wazuh": {
       "command": "python",
-      "args": ["/absolute/path/to/mcp_server_wazuh_2025/mcp_stdio_server.py"],
+      "args": ["/absolute/path/to/wazuh_fastmcp/mcp_stdio_server.py"],
       "env": {
         "WAZUH_API_HOST": "https://your-wazuh-manager",
         "WAZUH_API_PORT": "55000",

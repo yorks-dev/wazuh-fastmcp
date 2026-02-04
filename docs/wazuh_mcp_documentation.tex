@@ -1,0 +1,313 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+% Define colors
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codebackground}{rgb}{0.95,0.95,0.92}
+\definecolor{linkcolor}{rgb}{0.0,0.2,0.6}
+
+% Code listing styles
+\lstdefinestyle{bashstyle}{
+    language=bash,
+    backgroundcolor=\color{codebackground},
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    keepspaces=true,
+}
+
+\lstdefinestyle{jsonstyle}{
+    backgroundcolor=\color{codebackground},
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    keepspaces=true,
+}
+
+% Hyperref setup
+\hypersetup{
+    colorlinks=true,
+    linkcolor=linkcolor,
+    filecolor=magenta,      
+    urlcolor=blue,
+    pdftitle={Wazuh MCP Server Documentation},
+}
+
+% Section styling
+\titleformat{\section}{\Large\bfseries\color{linkcolor}}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{1em}{}
+
+% Header/Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[R]{Wazuh MCP Server}
+\fancyhead[L]{Documentation}
+\fancyfoot[C]{\thepage}
+
+\title{\textbf{Wazuh MCP Server}}
+\author{Model Context Protocol (MCP) server for Wazuh SIEM/XDR platform}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{center}
+\textit{Provides 30 tools + advanced DSL search for Claude Desktop to interact with Wazuh.}
+\end{center}
+
+\tableofcontents
+\newpage
+
+\section{Features}
+
+\begin{itemize}[noitemsep]
+    \item ✅ \textbf{30 Direct Tools}: Agents, alerts, vulnerabilities, rules, stats, cluster, compliance
+    \item ✅ \textbf{Advanced Search}: 18 operators, all aggregation types, MITRE ATT\&CK support
+    \item ✅ \textbf{Enhanced DSL Builder}: Full OpenSearch DSL with IP filtering (CIDR), date histograms, nested aggregations
+    \item ✅ \textbf{Claude Desktop Ready}: stdio transport for seamless integration
+\end{itemize}
+
+\section{Architecture}
+
+The following diagram illustrates the system architecture:
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.85\textwidth]{mermaid-diagram-2026-01-25T16-29-50.png}
+    \caption{Wazuh MCP Server Architecture}
+    \label{fig:architecture}
+\end{figure}
+
+\section{Quick Start}
+
+\subsection{1. Install Dependencies}
+
+\begin{lstlisting}[style=bashstyle]
+pip install -r requirements.txt
+\end{lstlisting}
+
+\subsection{2. Configure Environment}
+
+Create \texttt{.env} file:
+
+\begin{lstlisting}[style=bashstyle]
+WAZUH_API_HOST=https://your-wazuh-manager
+WAZUH_API_PORT=55000
+WAZUH_API_USERNAME=wazuh-wui
+WAZUH_API_PASSWORD=your-password
+
+WAZUH_INDEXER_HOST=https://your-wazuh-indexer
+WAZUH_INDEXER_PORT=9200
+WAZUH_INDEXER_USERNAME=admin
+WAZUH_INDEXER_PASSWORD=your-indexer-password
+
+OPENSEARCH_HOST=https://your-wazuh-indexer:9200
+OPENSEARCH_USER=admin
+OPENSEARCH_PASS=your-indexer-password
+\end{lstlisting}
+
+\subsection{3. Configure Claude Desktop}
+
+Add to \texttt{\textasciitilde/Library/Application Support/Claude/claude\_desktop\_config.json}:
+
+\begin{lstlisting}[style=jsonstyle]
+{
+  "mcpServers": {
+    "wazuh": {
+      "command": "python",
+      "args": ["/absolute/path/to/wazuh_fastmcp/mcp_stdio_server.py"],
+      "env": {
+        "WAZUH_API_HOST": "https://your-wazuh-manager",
+        "WAZUH_API_PORT": "55000",
+        "WAZUH_API_USERNAME": "wazuh-wui",
+        "WAZUH_API_PASSWORD": "your-password",
+        "WAZUH_INDEXER_HOST": "https://your-wazuh-indexer",
+        "WAZUH_INDEXER_PORT": "9200",
+        "WAZUH_INDEXER_USERNAME": "admin",
+        "WAZUH_INDEXER_PASSWORD": "your-indexer-password",
+        "OPENSEARCH_HOST": "https://your-wazuh-indexer:9200",
+        "OPENSEARCH_USER": "admin",
+        "OPENSEARCH_PASS": "your-indexer-password"
+      }
+    }
+  }
+}
+\end{lstlisting}
+
+\subsection{4. Test}
+
+Restart Claude Desktop and ask:
+\begin{itemize}[noitemsep]
+    \item ``What Wazuh tools do you have?''
+    \item ``Show me critical alerts from the last 24 hours''
+    \item ``Find brute force attacks from 10.56.x.x subnet''
+\end{itemize}
+
+\newpage
+\section{Tools}
+
+\subsection{Alert Tools (4)}
+\begin{itemize}[noitemsep]
+    \item \texttt{wazuh\_get\_alerts} - Get recent alerts
+    \item \texttt{wazuh\_get\_alert\_summary} - Alert summary
+    \item \texttt{wazuh\_get\_alert\_details} - Detailed alert info
+    \item \textbf{\texttt{wazuh\_advanced\_search}} - Complex queries with DSL
+\end{itemize}
+
+\subsection{Agent Tools (6)}
+\begin{itemize}[noitemsep]
+    \item \texttt{wazuh\_get\_agents} - List all agents
+    \item \texttt{wazuh\_get\_agent\_details} - Agent details
+    \item \texttt{wazuh\_get\_agent\_processes} - Running processes
+    \item \texttt{wazuh\_get\_agent\_ports} - Open ports
+    \item \texttt{wazuh\_get\_agent\_hardware} - Hardware info
+    \item \texttt{wazuh\_get\_agent\_groups} - Agent groups
+\end{itemize}
+
+\subsection{Vulnerability Tools (3)}
+\begin{itemize}[noitemsep]
+    \item \texttt{wazuh\_get\_vulnerabilities} - Get vulnerabilities
+    \item \texttt{wazuh\_get\_critical\_vulnerabilities} - Critical vulns only
+    \item \texttt{wazuh\_get\_vulnerability\_summary} - Vuln summary
+\end{itemize}
+
+\subsection{Rule Tools (3)}
+\begin{itemize}[noitemsep]
+    \item \texttt{wazuh\_get\_rules} - Detection rules
+    \item \texttt{wazuh\_get\_rule\_details} - Rule details
+    \item \texttt{wazuh\_get\_decoders} - Log decoders
+\end{itemize}
+
+\subsection{Manager Stats (6)}
+\begin{itemize}[noitemsep]
+    \item \texttt{wazuh\_get\_analysisd\_stats} - Analysis daemon stats
+    \item \texttt{wazuh\_get\_remoted\_stats} - Remote daemon stats
+    \item \texttt{wazuh\_get\_logcollector\_stats} - Log collector stats
+    \item \texttt{wazuh\_get\_manager\_stats} - Overall manager stats
+    \item \texttt{wazuh\_get\_weekly\_stats} - Weekly statistics
+    \item \texttt{wazuh\_get\_manager\_logs} - Manager logs
+\end{itemize}
+
+\subsection{Cluster Tools (3)}
+\begin{itemize}[noitemsep]
+    \item \texttt{wazuh\_get\_cluster\_health} - Cluster health
+    \item \texttt{wazuh\_get\_cluster\_nodes} - Cluster nodes
+    \item \texttt{wazuh\_get\_cluster\_config} - Cluster configuration
+\end{itemize}
+
+\subsection{Compliance Tools (2)}
+\begin{itemize}[noitemsep]
+    \item \texttt{wazuh\_get\_sca\_results} - Security Configuration Assessment
+    \item \texttt{wazuh\_get\_fim\_events} - File Integrity Monitoring
+\end{itemize}
+
+\subsection{System Tools (3)}
+\begin{itemize}[noitemsep]
+    \item \texttt{wazuh\_restart\_manager} - Restart Wazuh manager
+    \item \texttt{wazuh\_get\_manager\_health} - Manager health check
+    \item \texttt{wazuh\_get\_manager\_config} - Manager configuration
+\end{itemize}
+
+\newpage
+\section{Advanced Search}
+
+The \texttt{wazuh\_advanced\_search} tool supports:
+
+\subsection{18 Filter Operators}
+\texttt{eq}, \texttt{neq}, \texttt{gt}, \texttt{gte}, \texttt{lt}, \texttt{lte}, \texttt{contains}, \texttt{in}, \texttt{not\_in}, \texttt{wildcard}, \texttt{regex}, \texttt{prefix}, \texttt{exists}, \texttt{not\_exists}, \texttt{range}, \texttt{cidr}, \texttt{ip\_range}
+
+\subsection{Aggregations}
+\begin{itemize}[noitemsep]
+    \item \texttt{terms} - Group by field (with configurable \texttt{size})
+    \item \texttt{date\_histogram} - Time series (supports \texttt{calendar\_interval}, e.g., \texttt{1d}, \texttt{1h})
+    \item \texttt{stats} - Numeric summary (avg, min, max, sum)
+    \item \texttt{cardinality} - Unique item counting
+    \item \texttt{percentiles} - Distribution analysis
+    \item \texttt{histogram} - Numeric bucketing
+\end{itemize}
+
+\subsection{Field Mapping}
+All standard Wazuh fields (\texttt{agent.*}, \texttt{rule.*}, \texttt{data.*}, \texttt{vulnerability.*}, etc.) are supported. No \texttt{.keyword} suffix is required for exact matching as the server handles mapping internally.
+
+\subsection{Example Queries}
+
+\subsubsection{Brute force from subnet:}
+\begin{lstlisting}[style=jsonstyle]
+{
+  "time": {"from": "now-7d", "to": "now"},
+  "filters": [
+    {"field": "rule.mitre.id", "op": "eq", "value": "T1110"},
+    {"field": "data.srcip", "op": "cidr", "value": "10.56.0.0/16"}
+  ],
+  "aggregations": [
+    {"name": "by_ip", "type": "terms", "field": "data.srcip"}
+  ]
+}
+\end{lstlisting}
+
+\subsubsection{Privilege escalation:}
+\begin{lstlisting}[style=jsonstyle]
+{
+  "time": {"from": "now-24h", "to": "now"},
+  "filters": [
+    {"field": "rule.mitre.id", "op": "in", 
+     "value": ["T1068", "T1055", "T1548"]},
+    {"field": "rule.level", "op": "gte", "value": 10}
+  ]
+}
+\end{lstlisting}
+
+\section{Testing}
+
+\begin{lstlisting}[style=bashstyle]
+# Test DSL builder
+python test_dsl_builder.py
+
+# Comprehensive tests (30+ test cases)
+python test_dsl_comprehensive.py
+\end{lstlisting}
+
+\section{Troubleshooting}
+
+\subsection{1. Connection Refused}
+\begin{itemize}[noitemsep]
+    \item Ensure Wazuh API and Indexer are reachable from your host.
+    \item Verify ports (55000 for API, 9200 for Indexer) are open.
+    \item Check if \texttt{WAZUH\_VERIFY\_SSL} needs to be \texttt{False} for self-signed certificates.
+\end{itemize}
+
+\subsection{2. Authentication Failed}
+\begin{itemize}[noitemsep]
+    \item Double-check credentials in \texttt{.env} or Claude config.
+    \item Try the \texttt{wazuh\_reconnect} tool if your session token expires.
+\end{itemize}
+
+\subsection{3. ``No alerts found''}
+\begin{itemize}[noitemsep]
+    \item Verify your time range. Note that \texttt{now-24h} might be empty if no events occurred.
+    \item Check \texttt{INDEX\_ALLOWLIST} in \texttt{app/config.py} if using custom indices.
+\end{itemize}
+
+\subsection{4. Claude Desktop Errors}
+\begin{itemize}[noitemsep]
+    \item Check logs in \texttt{\textasciitilde/Library/Logs/Claude/mcp.log}.
+    \item Ensure the path to \texttt{mcp\_stdio\_server.py} in \texttt{claude\_desktop\_config.json} is absolute.
+\end{itemize}
+
+\section{License}
+
+MIT
+
+\end{document}

@@ -149,6 +149,69 @@ class MCPHandlers:
         except Exception as e:
             return {"error": f"Failed to generate alert summary: {str(e)}"}
 
+    async def wazuh_get_quick_summary(self, params: Dict[str, Any]):
+        """
+        Get a quick 24-hour alert status check (fast, simple counts only).
+        Returns just total and severity breakdown for the last 24 hours.
+        """
+        from app.schemas import (
+            WazuhSearchPlan,
+            TimeRange,
+            AggregationConfig,
+            AggregationType,
+        )
+        from app.dsl_builder import build_dsl
+        from app.es_client import execute_query
+
+        try:
+            # Query last 24 hours only
+            plan = WazuhSearchPlan(
+                indices=["wazuh-alerts-*"],
+                time=TimeRange(**{"from": "now-24h", "to": "now"}),
+                aggregations=[
+                    AggregationConfig(
+                        name="by_severity",
+                        type=AggregationType.TERMS,
+                        field="rule.level",
+                        size=20,
+                    ),
+                ],
+                size=0,  # Only want aggregations
+            )
+
+            dsl = build_dsl(plan)
+            results = execute_query("wazuh-alerts-*", dsl)
+
+            # Extract metrics
+            total = results.get("hits", {}).get("total", {}).get("value", 0)
+
+            # Get aggregations
+            aggs = results.get("aggregations", {})
+
+            # Format severity breakdown
+            severity_buckets = aggs.get("by_severity", {}).get("buckets", [])
+            critical = sum(b["doc_count"] for b in severity_buckets if b["key"] >= 12)
+            high = sum(b["doc_count"] for b in severity_buckets if 8 <= b["key"] < 12)
+            medium = sum(b["doc_count"] for b in severity_buckets if 5 <= b["key"] < 8)
+            low = sum(b["doc_count"] for b in severity_buckets if b["key"] < 5)
+
+            # Build quick summary
+            summary = {
+                "period": "Last 24 hours",
+                "total_alerts": total,
+                "by_severity": {
+                    "critical": critical,
+                    "high": high,
+                    "medium": medium,
+                    "low": low,
+                },
+            }
+
+            return summary
+
+        except Exception as e:
+            return {"error": f"Failed to generate quick summary: {str(e)}"}
+
     # -------------------------------------------------------------
     # 🔥 FETCH AGENTS
     # -------------------------------------------------------------

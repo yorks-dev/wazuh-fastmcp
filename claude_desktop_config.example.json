@@ -1,9 +1,14 @@
 {
     "mcpServers": {
         "wazuh": {
-            "command": "python",
+            "command": "uv",
             "args": [
-                "/Users/ayushdutta/dev/Cyster/mcp_server_wazuh_2025/mcp_stdio_server.py"
+                "--directory",
+                "/Users/ayushdutta/dev/Cyster/wazuh_fastmcp",
+                "run",
+                "fastmcp",
+                "run",
+                "server.py"
             ],
             "env": {
                 "WAZUH_API_HOST": "https://your-wazuh-manager",
