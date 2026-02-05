@@ -2,11 +2,11 @@
 
 **Model Context Protocol (MCP) server for Wazuh SIEM/XDR platform**
 
-Provides 30 tools + advanced DSL search for Claude Desktop to interact with Wazuh.
+Provides 31 tools + advanced DSL search for Claude Desktop to interact with Wazuh.
 
 ## Features
 
-- ✅ **30 Direct Tools**: Agents, alerts, vulnerabilities, rules, stats, cluster, compliance
+- ✅ **31 Direct Tools**: Agents, alerts, vulnerabilities, rules, stats, cluster, compliance, introspection
 - ✅ **Advanced Search**: 18 operators, all aggregation types, MITRE ATT&CK support
 - ✅ **Enhanced DSL Builder**: Full OpenSearch DSL with IP filtering (CIDR), date histograms, nested aggregations
 - ✅ **Claude Desktop Ready**: stdio transport for seamless integration
@@ -35,7 +35,7 @@ graph TD
 ### 1. Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+uv sync
 ```
 
 ### 2. Configure Environment
@@ -95,11 +95,10 @@ Restart Claude Desktop and ask:
 
 ## Tools
 
-### Alert Tools (4)
-- `wazuh_get_alerts` - Get recent alerts
-- `wazuh_get_alert_summary` - Alert summary
-- `wazuh_get_alert_details` - Detailed alert info
-- **`wazuh_advanced_search`** - Complex queries with DSL
+### Alert Tools (3)
+- `wazuh_get_alerts` - 7-day rollup with week-over-week trend
+- `wazuh_get_alert_summary` - Quick 24-hour summary
+- **`wazuh_advanced_search`** - Raw alerts + complex DSL queries
 
 ### Agent Tools (6)
 - `wazuh_get_agents` - List all agents
@@ -115,17 +114,17 @@ Restart Claude Desktop and ask:
 - `wazuh_get_vulnerability_summary` - Vuln summary
 
 ### Rule Tools (3)
-- `wazuh_get_rules` - Detection rules
+- `wazuh_get_rules_summary` - Detection rules
 - `wazuh_get_rule_details` - Rule details
 - `wazuh_get_decoders` - Log decoders
 
 ### Manager Stats (6)
-- `wazuh_get_analysisd_stats` - Analysis daemon stats
+- `wazuh_get_manager_stats` - Analysis daemon stats
 - `wazuh_get_remoted_stats` - Remote daemon stats
-- `wazuh_get_logcollector_stats` - Log collector stats
-- `wazuh_get_manager_stats` - Overall manager stats
+- `wazuh_get_log_collector_stats` - Log collector stats
 - `wazuh_get_weekly_stats` - Weekly statistics
-- `wazuh_get_manager_logs` - Manager logs
+- `wazuh_search_manager_logs` - Manager logs (search)
+- `wazuh_get_error_logs` - Manager error logs
 
 ### Cluster Tools (3)
 - `wazuh_get_cluster_health` - Cluster health
@@ -136,10 +135,12 @@ Restart Claude Desktop and ask:
 - `wazuh_get_sca_results` - Security Configuration Assessment
 - `wazuh_get_fim_events` - File Integrity Monitoring
 
-### System Tools (3)
+### System Tools (5)
 - `wazuh_restart_manager` - Restart Wazuh manager
-- `wazuh_get_manager_health` - Manager health check
-- `wazuh_get_manager_config` - Manager configuration
+- `mcp_health_check` - Health check (API + Indexer)
+- `wazuh_get_configuration` - Manager configuration
+- `wazuh_reconnect` - Re-authenticate to Wazuh API
+- `wazuh_get_capabilities` - Server capabilities (allowlists/limits/operators + optional tool catalog)
 
 ## Advanced Search
 
@@ -162,6 +163,8 @@ The `wazuh_advanced_search` tool supports:
 
 ### Field Mapping
 All standard Wazuh fields (`agent.*`, `rule.*`, `data.*`, `vulnerability.*`, etc.) are supported. No `.keyword` suffix is required for exact matching as the server handles mapping internally.
+
+If you use `query_string` without specifying `query_string_fields`, the server will apply a safe default field list (from `DEFAULT_QUERY_STRING_FIELDS`) to reduce `maxClauseCount` / `too_many_nested_clauses` errors.
 
 ### Example Queries
 
@@ -193,11 +196,7 @@ All standard Wazuh fields (`agent.*`, `rule.*`, `data.*`, `vulnerability.*`, etc
 ## Testing
 
 ```bash
-# Test DSL builder
-python test_dsl_builder.py
-
-# Comprehensive tests (30+ test cases)
-python test_dsl_comprehensive.py
+uv run pytest
 ```
 
 ## Troubleshooting

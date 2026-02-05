@@ -1,15 +1,21 @@
 import datetime
-from typing import Optional, Dict, Any
+from typing import Dict, Any
 
-from wazuh_mcp.schemas import (
-    AlertQuery,
-    HealthStatus,
-)
+from wazuh_mcp.schemas import HealthStatus
+from app.config import settings
 from app.wazuh_client import WazuhClient
 from app.dsl_builder import build_dsl
-from app.schemas import WazuhSearchPlan
-from app.es_client import execute_query
-from app.validators import is_index_allowed, validate_filters, enforce_time_window
+from app.schemas import WazuhSearchPlan, OpEnum, AggregationType, SortOrder
+from app.es_client import execute_query_async
+from app.validators import (
+    is_index_allowed,
+    validate_filters,
+    validate_aggregations,
+    validate_sort_fields,
+    enforce_time_window,
+    field_allowed,
+)
+from app.logging_config import get_logger
 
 
 class MCPHandlers:
@@ -19,7 +25,15 @@ class MCPHandlers:
     """
 
     def __init__(self, wazuh_url: str, username: str, password: str, timeout: int = 60):
-        self.client = WazuhClient(wazuh_url, username, password, timeout)
+        self.logger = get_logger("wazuh-handlers")
+        self.client = WazuhClient(
+            wazuh_url,
+            username,
+            password,
+            timeout,
+            verify_ssl=settings.WAZUH_VERIFY_SSL,
+            ca_bundle=settings.WAZUH_CA_BUNDLE,
+        )
 
     # -------------------------------------------------------------
     # 🔥 FETCH ALERTS
@@ -36,7 +50,6 @@ class MCPHandlers:
             AggregationType,
         )
         from app.dsl_builder import build_dsl
-        from app.es_client import execute_query
 
         try:
             # Query last 7 days
@@ -81,8 +94,8 @@ class MCPHandlers:
             current_dsl = build_dsl(current_week_plan)
             previous_dsl = build_dsl(previous_week_plan)
 
-            current_results = execute_query("wazuh-alerts-*", current_dsl)
-            previous_results = execute_query("wazuh-alerts-*", previous_dsl)
+            current_results = await execute_query_async("wazuh-alerts-*", current_dsl)
+            previous_results = await execute_query_async("wazuh-alerts-*", previous_dsl)
 
             # Extract metrics
             current_total = (
@@ -161,7 +174,6 @@ class MCPHandlers:
             AggregationType,
         )
         from app.dsl_builder import build_dsl
-        from app.es_client import execute_query
 
         try:
             # Query last 24 hours only
@@ -180,7 +192,7 @@ class MCPHandlers:
             )
 
             dsl = build_dsl(plan)
-            results = execute_query("wazuh-alerts-*", dsl)
+            results = await execute_query_async("wazuh-alerts-*", dsl)
 
             # Extract metrics
             total = results.get("hits", {}).get("total", {}).get("value", 0)
@@ -231,7 +243,14 @@ class MCPHandlers:
     # -------------------------------------------------------------
     async def mcp_health_check(self, _params=None):
         api_ok = await self.client.check_api()
-        indexer_ok = await self.client.check_indexer()
+        indexer_ok = True
+        try:
+            await execute_query_async(
+                "wazuh-alerts-*", {"query": {"match_all": {}}, "size": 0}
+            )
+        except Exception as e:
+            indexer_ok = False
+            self.logger.error("wazuh_indexer_health_failed", error=str(e))
 
         return HealthStatus(
             mcp_server="running",
@@ -251,104 +270,59 @@ class MCPHandlers:
         No GPT-4o needed - Claude does the thinking, we do the execution.
         """
         try:
-            from app.schemas import (
-                WazuhSearchPlan,
-                TimeRange,
-                FilterItem,
-                AggregationConfig,
-                SortItem,
-            )
-            from app.dsl_builder import build_dsl
-            from app.es_client import execute_query
-
-            # Parse time range
-            time_data = params.get("time", {})
-            time_from = time_data.get("from")
-            if not time_from:
-                return {"error": "time.from is required"}
-
-            # Build time range dict with required fields
-            time_dict = {
-                "from": time_from,
-                "to": time_data.get("to", "now"),
-                "timezone": time_data.get("timezone"),
-                "timestamp_field": time_data.get("timestamp_field", "@timestamp"),
-            }
-            time_range = TimeRange(**time_dict)
-
-            # Parse filters
-            filters = []
-            for f in params.get("filters", []):
-                filters.append(
-                    FilterItem(field=f["field"], op=f["op"], value=f.get("value"))
-                )
-
-            # Parse must_not filters
-            must_not = []
-            for f in params.get("must_not", []):
-                must_not.append(
-                    FilterItem(
-                        field=f["field"], op=f.get("op", "eq"), value=f.get("value")
-                    )
-                )
-
-            # Parse aggregations
-            aggregations = []
-            for a in params.get("aggregations", []):
-                aggregations.append(
-                    AggregationConfig(
-                        name=a["name"],
-                        type=a["type"],
-                        field=a.get("field"),
-                        size=a.get("size"),
-                        calendar_interval=a.get("calendar_interval"),
-                        fixed_interval=a.get("fixed_interval"),
-                        interval=a.get("interval"),
-                    )
-                )
-
-            # Parse sort
-            sort = None
-            if params.get("sort"):
-                sort = [
-                    SortItem(
-                        field=s.get("field", "@timestamp"), order=s.get("order", "desc")
-                    )
-                    for s in params["sort"]
-                ]
-
-            # Build search plan
-            plan = WazuhSearchPlan(
-                indices=params.get("indices", ["wazuh-alerts-*"]),
-                time=time_range,
-                filters=filters if filters else None,
-                must_not=must_not if must_not else None,
-                query_string=params.get("query_string"),
-                query_string_fields=params.get("query_string_fields"),
-                aggregations=aggregations if aggregations else None,
-                sort=sort,
-                size=params.get("size", 100),
-                include_fields=params.get("include_fields"),
-                exclude_fields=params.get("exclude_fields"),
-                highlight_fields=params.get("highlight_fields"),
-                dry_run=params.get("dry_run", False),
-                search_after=params.get("search_after"),
+            plan = (
+                params
+                if isinstance(params, WazuhSearchPlan)
+                else WazuhSearchPlan.model_validate(params)
             )
 
-            # Build DSL
+            if not is_index_allowed(plan.indices):
+                return {"error": "index not allowed"}
+
+            enforce_time_window(plan.time.from_, plan.time.to)
+
+            if plan.filters:
+                validate_filters(plan.filters)
+            if plan.must_not:
+                validate_filters(plan.must_not)
+
+            if plan.query_string_fields:
+                for field in plan.query_string_fields:
+                    if not field_allowed(field):
+                        return {"error": f"field {field} not allowed"}
+
+            if plan.include_fields:
+                for field in plan.include_fields:
+                    if not field_allowed(field):
+                        return {"error": f"field {field} not allowed"}
+            if plan.exclude_fields:
+                for field in plan.exclude_fields:
+                    if not field_allowed(field):
+                        return {"error": f"field {field} not allowed"}
+
+            if plan.highlight_fields:
+                for field in plan.highlight_fields:
+                    if not field_allowed(field):
+                        return {"error": f"field {field} not allowed"}
+
+            # Prevent allowlist bypass via aggregations/sort/timestamp_field.
+            if plan.time and plan.time.timestamp_field and not field_allowed(plan.time.timestamp_field):
+                return {"error": f"field {plan.time.timestamp_field} not allowed"}
+            if plan.sort:
+                validate_sort_fields(plan.sort)
+            if plan.aggregations:
+                validate_aggregations(plan.aggregations)
+
+            if plan.size and plan.size > settings.MAX_LIMIT:
+                plan.size = settings.MAX_LIMIT
+
             dsl = build_dsl(plan)
 
-            # Dry run - return DSL without executing
             if plan.dry_run:
                 return {"dry_run": True, "dsl": dsl, "indices": plan.indices}
 
-            # Execute query
-            indices = (
-                plan.indices
-                if isinstance(plan.indices, str)
-                else ",".join(plan.indices)
-            )
-            results = execute_query(indices, dsl)
+            indices = ",".join(plan.indices)
+            results = await execute_query_async(indices, dsl)
 
             # Format response
             response = {
@@ -364,18 +338,112 @@ class MCPHandlers:
             return response
 
         except Exception as e:
-            return {"error": f"Advanced search failed: {str(e)}"}
+            msg = str(e)
+            hint: str | None = None
+            if "not allowed" in msg:
+                hint = (
+                    "Call wazuh_get_capabilities to discover allowed indices/fields "
+                    "and supported operators/aggregations."
+                )
+            elif "too_many_nested_clauses" in msg or "maxClauseCount" in msg:
+                hint = (
+                    "Your query_string expanded to too many clauses. "
+                    "Prefer structured filters, or set query_string_fields "
+                    "to a small, curated list (see wazuh_get_capabilities)."
+                )
+            if hint:
+                return {"error": f"Advanced search failed: {msg}", "hint": hint}
+            return {"error": f"Advanced search failed: {msg}"}
 
     # -------------------------------------------------------------
-    # 🔄 RE-AUTHENTICATION
+    # 🔥 CAPABILITIES / INTROSPECTION
+    # -------------------------------------------------------------
+    async def wazuh_get_capabilities(self, params: Dict[str, Any] | None = None):
+        """
+        Return server-side constraints and discovery info so orchestrators can
+        construct valid tool calls without trial-and-error.
+        """
+        from app.validators import FIELD_TYPES
+        from wazuh_mcp.tool_registry import TOOLS, get_mcp_tool_list
+
+        params = params or {}
+        include_tools = bool(params.get("include_tools", False))
+        include_tool_schemas = bool(params.get("include_tool_schemas", False))
+        include_field_types = params.get("include_field_types", True)
+
+        allowed_fields = list(settings.FIELD_ALLOWLIST)
+        allowed_indices = list(settings.INDEX_ALLOWLIST)
+
+        field_groups: Dict[str, list[str]] = {
+            "rule": sorted([f for f in allowed_fields if f.startswith("rule.")]),
+            "agent": sorted([f for f in allowed_fields if f.startswith("agent.")]),
+            "data": sorted([f for f in allowed_fields if f.startswith("data.")]),
+            "decoder": sorted([f for f in allowed_fields if f.startswith("decoder.")]),
+            "vulnerability": sorted(
+                [f for f in allowed_fields if f.startswith("vulnerability.")]
+            ),
+            "other": sorted(
+                [
+                    f
+                    for f in allowed_fields
+                    if not (
+                        f.startswith("rule.")
+                        or f.startswith("agent.")
+                        or f.startswith("data.")
+                        or f.startswith("decoder.")
+                        or f.startswith("vulnerability.")
+                    )
+                ]
+            ),
+        }
+
+        out: Dict[str, Any] = {
+            "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "limits": {
+                "time_max_days": settings.TIME_MAX_DAYS,
+                "max_limit": settings.MAX_LIMIT,
+                "max_query_string_fields": settings.MAX_QUERY_STRING_FIELDS,
+            },
+            "allowlists": {
+                "indices": allowed_indices,
+                "fields": allowed_fields,
+            },
+            "advanced_search": {
+                "filter_operators": [op.value for op in OpEnum],
+                "aggregation_types": [a.value for a in AggregationType],
+                "sort_orders": [s.value for s in SortOrder],
+                "default_timezone": settings.DEFAULT_TZ,
+                "default_timestamp_field": "@timestamp",
+                "default_query_string_fields": list(settings.DEFAULT_QUERY_STRING_FIELDS),
+                "relative_time_examples": ["now", "now-1h", "now-24h", "now-7d", "now-30d"],
+                "notes": [
+                    "If a field/index is rejected as 'not allowed', it must be added to the allowlist in app/config.py.",
+                    "If query_string_fields is omitted, the server applies a safe default field list to reduce maxClauseCount errors.",
+                    "For rule.groups, prefer filters with op 'eq' or 'in' (membership). op 'contains' is accepted but treated as exact membership for keyword fields.",
+                ],
+            },
+            "field_groups": field_groups,
+        }
+
+        if include_field_types:
+            out["field_types"] = {k: v for k, v in FIELD_TYPES.items() if k in allowed_fields}
+
+        if include_tools:
+            if include_tool_schemas:
+                out["tools"] = get_mcp_tool_list()
+            else:
+                out["tools"] = [{"name": t.name, "description": t.description} for t in TOOLS]
+
+        return out
+
+    # -------------------------------------------------------------
+    # Re-Authentication
     # -------------------------------------------------------------
     async def wazuh_reconnect(self, params: Dict[str, Any]):
         """
         Force re-authentication to Wazuh server.
         Useful when token expires or authentication fails.
         """
-        import sys
-
         # Clear existing token
         self.client.token = None
 
@@ -384,22 +452,22 @@ class MCPHandlers:
             success = await self.client.authenticate()
 
             if success:
-                print("✅ Re-authentication successful", file=sys.stderr)
+                self.logger.info("wazuh_reauth_success")
                 return {
                     "status": "success",
-                    "message": "✅ Successfully re-authenticated to Wazuh server",
+                    "message": "Successfully re-authenticated to Wazuh server",
                 }
             else:
-                print("❌ Re-authentication failed", file=sys.stderr)
+                self.logger.error("wazuh_reauth_failed")
                 return {
                     "status": "error",
-                    "message": "❌ Re-authentication failed. Check your credentials in .env file.",
+                    "message": "Re-authentication failed. Check your credentials in .env file.",
                 }
         except Exception as e:
-            print(f"❌ Re-authentication error: {e}", file=sys.stderr)
+            self.logger.error("wazuh_reauth_error", error=str(e))
             return {
                 "status": "error",
-                "message": f"❌ Re-authentication failed: {str(e)}",
+                "message": f"Re-authentication failed: {str(e)}",
             }
 
     async def close(self):

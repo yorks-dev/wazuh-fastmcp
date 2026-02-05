@@ -1,6 +1,6 @@
 # Pydantic Plan Schema - Enhanced for full DSL support
 from pydantic import BaseModel, Field, field_validator
-from typing import List, Optional, Literal, Any, Union
+from typing import List, Optional, Any, Union
 from enum import Enum
 
 # ============================================================================
@@ -131,6 +131,12 @@ class AggregationConfig(BaseModel):
     # Histogram options
     interval: Optional[float] = Field(
         default=None, description="Numeric interval for histogram"
+    )
+
+    # Percentiles options
+    percents: Optional[List[float]] = Field(
+        default=None,
+        description="Percentiles to compute (e.g., [25, 50, 75, 95, 99])",
     )
 
     # Sub-aggregations (nested)

@@ -20,6 +20,8 @@ class Settings(BaseSettings):
         "rule.id",
         "rule.level",
         "rule.description",
+        "rule.groups",
+        "rule.mitre.id",
         "rule.mitre.technique",
         "rule.mitre.tactic",
         # Agent fields
@@ -63,6 +65,17 @@ class Settings(BaseSettings):
     TIME_MAX_DAYS: int = 30
     MAX_LIMIT: int = 200
     DEFAULT_TZ: str = "UTC"
+    DEFAULT_QUERY_STRING_FIELDS: List[str] = [
+        "full_log",
+        "rule.description",
+        "agent.name",
+        "data.srcip",
+        "data.dstip",
+        "data.srcuser",
+        "data.dstuser",
+        "location",
+    ]
+    MAX_QUERY_STRING_FIELDS: int = 20
 
     # Wazuh API (Manager) - Required from environment
     WAZUH_API_HOST: str
@@ -78,8 +91,31 @@ class Settings(BaseSettings):
 
     # SSL verification (self-signed cert handling)
     WAZUH_VERIFY_SSL: bool = False
+    WAZUH_CA_BUNDLE: str | None = None
+    OPENSEARCH_CA_BUNDLE: str | None = None
+
+    # Logging
+    # `LOG_LEVEL` is consumed by `app/logging_config.py`; this flag controls whether
+    # we include full DSL bodies in debug logs.
+    LOG_DSL_BODY: bool = False
+
+    # Audit Trail Configuration
+    AUDIT_ENABLED: bool = True
+    AUDIT_DB_PATH: str = "audit.sqlite"
+    AUDIT_MAX_COMPRESSED_BYTES: int = 10_000_000  # 10MB cap per response
+    AUDIT_RETENTION_DAYS: int = 90
+    AUDIT_REDACT_FIELDS: List[str] = []
+    AUDIT_SENSITIVE_PATTERNS: List[str] = [
+        "password",
+        "token",
+        "bearer",
+        "authorization",
+        "api_key",
+        "apikey",
+        "secret",
+    ]
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 
-settings = Settings()
+settings = Settings()  # pyright: ignore[reportCallIssue]

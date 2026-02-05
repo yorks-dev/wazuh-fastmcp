@@ -76,7 +76,7 @@ async def test_all_endpoints():
     print(f"\n[6/15] Testing get_agent_hardware({agent_id})...")
     hardware = await client.get_agent_hardware(agent_id)
     if "error" not in hardware:
-        print(f"✅ Hardware info retrieved")
+        print("✅ Hardware info retrieved")
     else:
         print(f"⚠️  {hardware['error']}")
 
@@ -116,7 +116,7 @@ async def test_all_endpoints():
     print("\n[11/15] Testing get_manager_stats...")
     stats = await client.get_manager_stats()
     if "error" not in stats:
-        print(f"✅ Manager stats retrieved")
+        print("✅ Manager stats retrieved")
     else:
         print(f"⚠️  {stats['error']}")
 
@@ -124,7 +124,7 @@ async def test_all_endpoints():
     print("\n[12/15] Testing get_cluster_health...")
     cluster = await client.get_cluster_health()
     if "error" not in cluster:
-        print(f"✅ Cluster health retrieved")
+        print("✅ Cluster health retrieved")
     else:
         print(f"⚠️  {cluster['error']} (cluster may not be enabled)")
 
@@ -148,7 +148,7 @@ async def test_all_endpoints():
     print("\n[15/15] Testing get_configuration...")
     config = await client.get_configuration()
     if "error" not in config:
-        print(f"✅ Configuration retrieved")
+        print("✅ Configuration retrieved")
     else:
         print(f"❌ {config['error']}")
 

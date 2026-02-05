@@ -1,21 +1,34 @@
 import httpx
-import json
-import sys
+import ssl
 from typing import Any, Dict, List, Optional, cast
+
+from app.logging_config import get_logger
 
 
 class WazuhClient:
-    def __init__(self, wazuh_url, username, password, timeout=30):
+    def __init__(
+        self,
+        wazuh_url: str,
+        username: str,
+        password: str,
+        timeout: int = 30,
+        verify_ssl: bool = False,
+        ca_bundle: Optional[str] = None,
+    ):
         self.wazuh_url = wazuh_url.rstrip("/")
         self.username = username
         self.password = password
         self.token = None
         self.timeout = timeout
+        self.logger = get_logger("wazuh-client")
 
         # Create client with connection limits to prevent hanging
         limits = httpx.Limits(max_connections=5, max_keepalive_connections=2)
+        ssl_context = None
+        if ca_bundle:
+            ssl_context = ssl.create_default_context(cafile=ca_bundle)
         self.client = httpx.AsyncClient(
-            verify=False,
+            verify=ssl_context if ssl_context else verify_ssl,
             timeout=timeout,
             limits=limits,
             http2=False,  # Disable HTTP/2 which can cause issues with some servers
@@ -23,25 +36,22 @@ class WazuhClient:
 
     async def authenticate(self):
         url = f"{self.wazuh_url}/security/user/authenticate"
-        print(f"[*] Connecting to Wazuh API: {url}", file=sys.stderr)
+        self.logger.info("wazuh_auth_start", url=url)
         try:
             response = await self.client.get(url, auth=(self.username, self.password))
             response.raise_for_status()
             data = response.json()
             self.token = data.get("data", {}).get("token")
-            print(
-                f"[+] Authentication successful. Token: {self.token[:20] if self.token else 'None'}...",
-                file=sys.stderr,
-            )
+            self.logger.info("wazuh_auth_success")
             return True
         except httpx.TimeoutException as e:
-            print(f"[!] Wazuh API timeout after {self.timeout}s: {e}", file=sys.stderr)
+            self.logger.error("wazuh_auth_timeout", error=str(e), timeout=self.timeout)
             return False
         except httpx.HTTPError as e:
-            print(f"[!] Wazuh API connection failed: {e}", file=sys.stderr)
+            self.logger.error("wazuh_auth_failed", error=str(e))
             return False
         except Exception as e:
-            print(f"[!] Unexpected authentication error: {e}", file=sys.stderr)
+            self.logger.error("wazuh_auth_error", error=str(e))
             return False
 
     async def _request_with_retry(self, method: str, url: str, **kwargs):
@@ -59,7 +69,7 @@ class WazuhClient:
             return response
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 401:  # Token expired
-                print("[!] Token expired, re-authenticating...", file=sys.stderr)
+                self.logger.warning("wazuh_token_expired")
                 await self.authenticate()
                 headers["Authorization"] = f"Bearer {self.token}"
                 response = await self.client.request(method, url, **kwargs)
@@ -79,7 +89,7 @@ class WazuhClient:
             agents = response.json().get("data", {}).get("affected_items", [])
             return {"total": len(agents), "agents": agents}
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get agents: {e}")
+            self.logger.error("wazuh_get_agents_failed", error=str(e))
             return {"total": 0, "agents": []}
 
     async def restart_manager(self):
@@ -91,10 +101,10 @@ class WazuhClient:
         try:
             response = await self.client.put(url, headers=headers)
             response.raise_for_status()
-            print("[+] Manager restart initiated successfully")
+            self.logger.info("wazuh_restart_manager_ok")
             return True
         except httpx.HTTPError as e:
-            print(f"[!] Failed to restart manager: {e}")
+            self.logger.error("wazuh_restart_manager_failed", error=str(e))
             return False
 
     async def check_api(self):
@@ -108,7 +118,7 @@ class WazuhClient:
             response.raise_for_status()
             return True
         except httpx.HTTPError as e:
-            print(f"[!] API check failed: {e}")
+            self.logger.error("wazuh_api_check_failed", error=str(e))
             return False
 
     async def check_indexer(self):
@@ -125,7 +135,7 @@ class WazuhClient:
             response.raise_for_status()
             return True
         except Exception as e:
-            print(f"[!] Indexer check failed: {e}")
+            self.logger.error("wazuh_indexer_check_failed", error=str(e))
             return False
 
     # =========================================================================
@@ -149,7 +159,7 @@ class WazuhClient:
             else:
                 return {"error": f"Agent {agent_id} not found"}
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get agent details: {e}")
+            self.logger.error("wazuh_get_agent_details_failed", error=str(e))
             return {"error": str(e)}
 
     async def get_agent_processes(self, agent_id: str, limit: int = 100):
@@ -168,7 +178,7 @@ class WazuhClient:
                 "processes": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get processes: {e}")
+            self.logger.error("wazuh_get_agent_processes_failed", error=str(e))
             return {"total": 0, "processes": [], "error": str(e)}
 
     async def get_agent_ports(self, agent_id: str):
@@ -186,7 +196,7 @@ class WazuhClient:
                 "ports": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get ports: {e}")
+            self.logger.error("wazuh_get_agent_ports_failed", error=str(e))
             return {"total": 0, "ports": [], "error": str(e)}
 
     async def get_agent_hardware(self, agent_id: str):
@@ -200,7 +210,7 @@ class WazuhClient:
             response.raise_for_status()
             return response.json().get("data", {})
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get hardware: {e}")
+            self.logger.error("wazuh_get_agent_hardware_failed", error=str(e))
             return {"error": str(e)}
 
     async def get_agent_groups(self):
@@ -218,7 +228,7 @@ class WazuhClient:
                 "groups": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get groups: {e}")
+            self.logger.error("wazuh_get_agent_groups_failed", error=str(e))
             return {"total": 0, "groups": [], "error": str(e)}
 
     # =========================================================================
@@ -245,7 +255,7 @@ class WazuhClient:
                 "vulnerabilities": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get vulnerabilities: {e}")
+            self.logger.error("wazuh_get_vulnerabilities_failed", error=str(e))
             return {"total": 0, "vulnerabilities": [], "error": str(e)}
 
     async def get_critical_vulnerabilities(self, limit: int = 100):
@@ -307,7 +317,7 @@ class WazuhClient:
                 "rules": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get rules: {e}")
+            self.logger.error("wazuh_get_rules_failed", error=str(e))
             return {"total": 0, "rules": [], "error": str(e)}
 
     async def get_rule_details(self, rule_id: str):
@@ -324,7 +334,7 @@ class WazuhClient:
             items = data.get("affected_items", [])
             return items[0] if items else {"error": "Rule not found"}
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get rule: {e}")
+            self.logger.error("wazuh_get_rule_details_failed", error=str(e))
             return {"error": str(e)}
 
     async def get_decoders(self, limit: int = 100):
@@ -343,7 +353,7 @@ class WazuhClient:
                 "decoders": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get decoders: {e}")
+            self.logger.error("wazuh_get_decoders_failed", error=str(e))
             return {"total": 0, "decoders": [], "error": str(e)}
 
     # =========================================================================
@@ -361,7 +371,7 @@ class WazuhClient:
             response.raise_for_status()
             return response.json().get("data", {})
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get manager stats: {e}")
+            self.logger.error("wazuh_get_manager_stats_failed", error=str(e))
             return {"error": str(e)}
 
     async def get_remoted_stats(self):
@@ -375,7 +385,7 @@ class WazuhClient:
             response.raise_for_status()
             return response.json().get("data", {})
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get remoted stats: {e}")
+            self.logger.error("wazuh_get_remoted_stats_failed", error=str(e))
             return {"error": str(e)}
 
     async def get_log_collector_stats(self):
@@ -389,7 +399,7 @@ class WazuhClient:
             response.raise_for_status()
             return response.json().get("data", {})
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get log collector stats: {e}")
+            self.logger.error("wazuh_get_log_collector_stats_failed", error=str(e))
             return {"error": str(e)}
 
     async def get_weekly_stats(self):
@@ -403,7 +413,7 @@ class WazuhClient:
             response.raise_for_status()
             return response.json().get("data", {})
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get weekly stats: {e}")
+            self.logger.error("wazuh_get_weekly_stats_failed", error=str(e))
             return {"error": str(e)}
 
     async def search_manager_logs(
@@ -428,7 +438,7 @@ class WazuhClient:
                 "logs": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to search logs: {e}")
+            self.logger.error("wazuh_search_manager_logs_failed", error=str(e))
             return {"total": 0, "logs": [], "error": str(e)}
 
     async def get_error_logs(self, limit: int = 50):
@@ -450,7 +460,7 @@ class WazuhClient:
             response.raise_for_status()
             return response.json().get("data", {})
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get cluster health: {e}")
+            self.logger.error("wazuh_get_cluster_health_failed", error=str(e))
             return {"error": str(e), "cluster_enabled": False}
 
     async def get_cluster_nodes(self):
@@ -468,7 +478,7 @@ class WazuhClient:
                 "nodes": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get cluster nodes: {e}")
+            self.logger.error("wazuh_get_cluster_nodes_failed", error=str(e))
             return {"total": 0, "nodes": [], "error": str(e)}
 
     async def get_cluster_config(self):
@@ -482,7 +492,7 @@ class WazuhClient:
             response.raise_for_status()
             return response.json().get("data", {})
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get cluster config: {e}")
+            self.logger.error("wazuh_get_cluster_config_failed", error=str(e))
             return {"error": str(e)}
 
     # =========================================================================
@@ -504,7 +514,7 @@ class WazuhClient:
                 "sca_results": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get SCA results: {e}")
+            self.logger.error("wazuh_get_sca_results_failed", error=str(e))
             return {"total": 0, "sca_results": [], "error": str(e)}
 
     async def get_fim_events(self, agent_id: str, limit: int = 100):
@@ -523,7 +533,7 @@ class WazuhClient:
                 "fim_events": data.get("affected_items", []),
             }
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get FIM events: {e}")
+            self.logger.error("wazuh_get_fim_events_failed", error=str(e))
             return {"total": 0, "fim_events": [], "error": str(e)}
 
     async def get_configuration(self, section: Optional[str] = None):
@@ -540,7 +550,7 @@ class WazuhClient:
             response.raise_for_status()
             return response.json().get("data", {})
         except httpx.HTTPError as e:
-            print(f"[!] Failed to get configuration: {e}")
+            self.logger.error("wazuh_get_configuration_failed", error=str(e))
             return {"error": str(e)}
 
     async def close(self):

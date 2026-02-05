@@ -63,7 +63,6 @@ logs/
 
 # SSL Certificates (keep ssl/.gitkeep or ssl/README for directory structure)
 ssl/*.crt
-ssSSH Tunnel
 .ssh_tunnel.pid
 scripts/.ssh_tunnel.pid
 
@@ -75,6 +74,10 @@ ssl/private.*
 # OS
 db.sqlite3
 db.sqlite3-journal
+.DS_Store
+
+# Audit trail
+audit.sqlite*
 
 # Flask stuff:
 instance/
@@ -237,11 +240,4 @@ __marimo__/
 /target
 **/*.rs.bk
 Cargo.lock
-.env
 .env.bkp
-.env.backup
-
-
-
-
-CONTRIBUTING.md

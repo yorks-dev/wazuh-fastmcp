@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 """
+⚠️ DEVELOPMENT ONLY - DO NOT USE IN PRODUCTION
+
+This FastMCP server is for local development/testing only.
+For production, use mcp_stdio_server.py which is the canonical MCP server.
+
 Wazuh MCP Server - FastMCP Implementation
-
-This is a refactored version using FastMCP for cleaner code and automatic schema generation.
-All 30+ tools are defined as decorated functions with Pydantic models for input validation.
-
-Usage:
-    fastmcp run server.py
-    # or
-    fastmcp dev server.py  # For interactive testing
 """
 
 import sys
@@ -34,6 +31,7 @@ from wazuh_mcp.models import (
     LogSearchInput,
     ConfigSectionInput,
     AdvancedSearchInput,
+    CapabilitiesInput,
 )
 
 # Configure logging
@@ -204,6 +202,25 @@ async def wazuh_advanced_search(params: AdvancedSearchInput) -> str:
     # Convert Pydantic model to dict for handlers
     params_dict = params.model_dump(by_alias=True, exclude_none=True)
     result = await handlers.wazuh_advanced_search(params_dict)
+
+    import json
+
+    return json.dumps(result, indent=2, default=str)
+
+
+@mcp.tool()
+async def wazuh_get_capabilities(params: Optional[CapabilitiesInput] = None) -> str:
+    """
+    Return this MCP server's capabilities and guardrails: allowed indices/fields, limits,
+    supported operators/aggregations, and (optionally) the tool catalog.
+    """
+    await ensure_handlers()
+    error = check_auth()
+    if error:
+        return error
+
+    params_dict = params.model_dump(by_alias=True, exclude_none=True) if params else {}
+    result = await handlers.wazuh_get_capabilities(params_dict)  # type: ignore[union-attr]
 
     import json
 

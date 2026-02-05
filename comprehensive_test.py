@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Comprehensive test suite for all 30 Wazuh MCP tools
+Comprehensive test suite for all 31 Wazuh MCP tools
 Tests each tool with realistic parameters and validates responses
 """
 import asyncio
 import sys
 import json
-from typing import Dict, Any, List, Tuple, Callable
+from typing import Dict, Any, List
 
 sys.path.insert(0, ".")
 
@@ -42,12 +42,18 @@ class ToolTester:
         # 1. wazuh_get_alerts
         try:
             result = await self.handlers.wazuh_get_alerts({})
-            if isinstance(result, dict) and result.get("total_alerts", 0) > 0:
+            total_alerts = 0
+            if isinstance(result, dict):
+                try:
+                    total_alerts = int(result.get("total_alerts", 0) or 0)
+                except Exception:
+                    total_alerts = 0
+            if isinstance(result, dict) and total_alerts > 0:
                 self.log_result(
                     "Alerts",
                     "wazuh_get_alerts",
                     "PASS",
-                    f"({result['total_alerts']} alerts)",
+                    f"({total_alerts} alerts)",
                 )
             elif isinstance(result, dict) and "error" not in result:
                 self.log_result("Alerts", "wazuh_get_alerts", "WARN", "(0 alerts)")
@@ -552,7 +558,7 @@ async def main():
 
     print("=" * 60)
     print("WAZUH MCP SERVER - COMPREHENSIVE TOOL TEST")
-    print("Testing all 30 tools (excluding vulnerability module)")
+    print("Testing all 31 tools (excluding vulnerability module)")
     print("=" * 60)
 
     await tester.test_alert_tools()

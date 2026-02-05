@@ -4,7 +4,6 @@ Quick diagnostic to check if Claude Desktop can connect to Wazuh
 Run this to verify the environment variables Claude Desktop is using
 """
 import os
-import sys
 
 print("=" * 60)
 print("CLAUDE DESKTOP ENVIRONMENT CHECK")

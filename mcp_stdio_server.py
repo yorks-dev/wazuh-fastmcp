@@ -14,10 +14,11 @@ Configuration via environment variables:
 
 import asyncio
 import json
-import logging
 import os
 import sys
 from typing import Any, Sequence
+
+from pydantic import ValidationError
 
 
 # MCP imports
@@ -33,16 +34,14 @@ from mcp.types import (
 # Local imports
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app.config import settings
-from wazuh_mcp.tool_definitions import TOOL_DEFINITIONS, get_tool_by_name
+from app.audit import generate_audit_id, set_current_audit_id
+from app.audit_sqlite import audit_store
+from app.logging_config import configure_logging, get_logger
+from wazuh_mcp.tool_registry import get_mcp_tool_list, get_tool_registry
 from wazuh_mcp.handlers import MCPHandlers
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    stream=sys.stderr,  # Log to stderr, not stdout (stdout is for MCP messages)
-)
-logger = logging.getLogger("wazuh-mcp")
+configure_logging()
+logger = get_logger("wazuh-mcp")
 
 # ============================================================================
 # MCP Server Setup
@@ -78,18 +77,18 @@ async def init_handlers():
         if success and handlers.client.token:
             auth_status = "authenticated"
             auth_error = None
-            logger.info("✅ Wazuh authentication successful")
+            logger.info("wazuh_auth_ok")
             return handlers
         else:
             auth_status = "failed"
             auth_error = "Authentication returned no token"
-            logger.error(f"❌ Wazuh authentication failed: {auth_error}")
+            logger.error("wazuh_auth_failed", reason=auth_error)
             return handlers
 
     except Exception as e:
         auth_status = "failed"
         auth_error = str(e)
-        logger.error(f"❌ Wazuh initialization failed: {e}")
+        logger.error("wazuh_init_failed", error=str(e))
         return None
 
 
@@ -101,16 +100,15 @@ async def init_handlers():
 @server.list_tools()
 async def list_tools() -> list[Tool]:
     """Return list of available tools to MCP client."""
-    tools = []
-    for tool_def in TOOL_DEFINITIONS:
-        tools.append(
-            Tool(
-                name=tool_def["name"],
-                description=tool_def["description"],
-                inputSchema=tool_def["inputSchema"],
-            )
+    tools = [
+        Tool(
+            name=tool_def["name"],
+            description=tool_def["description"],
+            inputSchema=tool_def["inputSchema"],
         )
-    logger.info(f"Listed {len(tools)} tools")
+        for tool_def in get_mcp_tool_list()
+    ]
+    logger.info("list_tools", count=len(tools))
     return tools
 
 
@@ -147,22 +145,94 @@ async def call_tool(
             return [TextContent(type="text", text=error_msg)]
 
     arguments = arguments or {}
-    logger.info(f"Calling tool: {name} with args: {arguments}")
+    logger.info(
+        "tool_called",
+        tool_name=name,
+        has_args=bool(arguments),
+        arg_count=len(arguments),
+    )
+
+    registry = get_tool_registry()
+    if name not in registry:
+        error_response = {"error": f"Unknown tool: {name}", "tool": name}
+        return [TextContent(type="text", text=json.dumps(error_response))]
+
+    tool = registry[name]
+    audit_id = None
+    audit_args = dict(arguments)
+    case_id = audit_args.get("case_id")
+    correlation_id = audit_args.get("correlation_id")
+
+    if settings.AUDIT_ENABLED and audit_store:
+        audit_id = generate_audit_id()
+        set_current_audit_id(audit_id)
+        audit_store.start_tool_run(audit_id, name, audit_args)
 
     try:
-        result = await execute_tool(name, arguments)
+        validated_args = dict(arguments)
+        validated_args.pop("case_id", None)
+        validated_args.pop("correlation_id", None)
+
+        if tool.input_model:
+            try:
+                validated = tool.input_model.model_validate(validated_args)
+                validated_args = validated.model_dump(by_alias=True, exclude_none=True)
+            except ValidationError as e:
+                error_response = {
+                    "error": "validation_error",
+                    "message": str(e),
+                    "tool": name,
+                    "audit_id": audit_id,
+                }
+                if settings.AUDIT_ENABLED and audit_store and audit_id:
+                    audit_store.complete_tool_run(
+                        audit_id,
+                        error_response,
+                        error=str(e),
+                        summary={
+                            "case_id": case_id,
+                            "correlation_id": correlation_id,
+                        },
+                    )
+                return [TextContent(type="text", text=json.dumps(error_response))]
+
+        result = await execute_tool(name, validated_args)
 
         # Format result as text content
         if isinstance(result, dict):
-            result_text = json.dumps(result, indent=2, default=str)
+            result["audit_id"] = audit_id
         else:
-            result_text = str(result)
+            result = {"audit_id": audit_id, "result": result}
+
+        if settings.AUDIT_ENABLED and audit_store and audit_id:
+            summary = {
+                "case_id": case_id,
+                "correlation_id": correlation_id,
+            }
+            if isinstance(result, dict):
+                summary.update(
+                    {
+                        "total_hits": result.get("total_hits"),
+                        "returned": result.get("returned"),
+                        "has_aggregations": bool(result.get("aggregations")),
+                    }
+                )
+            audit_store.complete_tool_run(audit_id, result, summary=summary)
+
+        result_text = json.dumps(result, indent=2, default=str)
 
         return [TextContent(type="text", text=result_text)]
 
     except Exception as e:
-        logger.error(f"Tool execution failed: {e}")
-        error_response = {"error": str(e), "tool": name}
+        logger.error("tool_execution_failed", tool=name, error=str(e))
+        error_response = {"error": str(e), "tool": name, "audit_id": audit_id}
+        if settings.AUDIT_ENABLED and audit_store and audit_id:
+            audit_store.complete_tool_run(
+                audit_id,
+                error_response,
+                error=str(e),
+                summary={"case_id": case_id, "correlation_id": correlation_id},
+            )
         return [TextContent(type="text", text=json.dumps(error_response))]
 
 
@@ -180,8 +250,7 @@ async def execute_tool(name: str, arguments: dict[str, Any]) -> Any:
         return await handlers.wazuh_get_alerts(arguments)
 
     elif name == "wazuh_get_alert_summary":
-        # Now uses new Indexer-based implementation
-        return await handlers.wazuh_get_alerts({})
+        return await handlers.wazuh_get_quick_summary({})
 
     elif name == "wazuh_advanced_search":
         return await handlers.wazuh_advanced_search(arguments)
@@ -316,6 +385,9 @@ async def execute_tool(name: str, arguments: dict[str, Any]) -> Any:
         section = arguments.get("section")
         return await handlers.client.get_configuration(section)
 
+    elif name == "wazuh_get_capabilities":
+        return await handlers.wazuh_get_capabilities(arguments)
+
     else:
         return {"error": f"Unknown tool: {name}"}
 
@@ -328,7 +400,7 @@ async def execute_tool(name: str, arguments: dict[str, Any]) -> Any:
 async def main():
     """Run the MCP server with stdio transport."""
     logger.info("Starting Wazuh MCP Server (stdio transport)")
-    logger.info(f"Tools available: {len(TOOL_DEFINITIONS)}")
+    logger.info("tools_available", count=len(get_mcp_tool_list()))
 
     # Pre-authenticate on startup for immediate feedback
     logger.info("Attempting Wazuh authentication...")
@@ -336,11 +408,11 @@ async def main():
 
     # Log status for user visibility
     if auth_status == "authenticated":
-        logger.info("🟢 Wazuh MCP Server ready - authenticated successfully")
+        logger.info("server_ready", auth_status=auth_status)
     else:
-        logger.warning(f"🟡 Wazuh MCP Server starting - auth status: {auth_status}")
+        logger.warning("server_starting", auth_status=auth_status)
         if auth_error:
-            logger.error(f"   Error: {auth_error}")
+            logger.error("server_auth_error", error=auth_error)
 
     # Run the server using stdio transport
     async with stdio_server() as (read_stream, write_stream):

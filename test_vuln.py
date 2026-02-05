@@ -34,7 +34,7 @@ async def test():
             print(f"  Status: {response.status_code}")
             if response.status_code == 200:
                 data = response.json()
-                print(f"  ✅ SUCCESS")
+                print("  ✅ SUCCESS")
                 print(f"  Data keys: {list(data.keys())}")
                 break
         except Exception as e:

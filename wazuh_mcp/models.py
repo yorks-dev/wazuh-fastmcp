@@ -4,7 +4,7 @@ Pydantic models for FastMCP tool inputs.
 These models provide automatic validation and schema generation for MCP tools.
 """
 
-from typing import Optional, List, Any, Literal
+from typing import Optional, List, Any
 from pydantic import BaseModel, Field
 from enum import Enum
 
@@ -47,6 +47,7 @@ class FilterOperator(str, Enum):
     EQ = "eq"
     NEQ = "neq"
     CONTAINS = "contains"
+    RANGE = "range"
     GT = "gt"
     GTE = "gte"
     LT = "lt"
@@ -211,9 +212,19 @@ class AggregationInput(BaseModel):
         None, description="For date_histogram: fixed interval like '30s'"
     )
     interval: Optional[int] = Field(None, description="For histogram: numeric interval")
-    percentiles: Optional[List[float]] = Field(
-        None, description="For percentiles: list of percentiles to compute"
+    percents: Optional[List[float]] = Field(
+        None,
+        alias="percentiles",
+        description="For percentiles: list of percentiles to compute",
     )
+    sub_aggregations: Optional[List["AggregationInput"]] = Field(
+        None, description="Nested sub-aggregations"
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+AggregationInput.model_rebuild()
 
 
 class SortItemInput(BaseModel):
@@ -263,4 +274,35 @@ class AdvancedSearchInput(BaseModel):
     dry_run: bool = Field(False, description="Return DSL without executing")
     search_after: Optional[List[Any]] = Field(
         None, description="For pagination: values from previous search"
+    )
+
+
+# ============================================================================
+# Capability / Introspection Models
+# ============================================================================
+
+
+class CapabilitiesInput(BaseModel):
+    """Input for server capability/introspection queries."""
+
+    include_tools: bool = Field(
+        False,
+        description=(
+            "Include the MCP tool catalog (tool names/descriptions). "
+            "Useful for orchestrators to discover available tools."
+        ),
+    )
+    include_tool_schemas: bool = Field(
+        False,
+        description=(
+            "When include_tools is true, also include each tool's input schema. "
+            "This can be large but helps orchestrators avoid schema mistakes."
+        ),
+    )
+    include_field_types: bool = Field(
+        True,
+        description=(
+            "Include a best-effort mapping of allowed fields to their data types "
+            "(used to validate which operators make sense for which fields)."
+        ),
     )

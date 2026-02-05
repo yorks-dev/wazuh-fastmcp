@@ -8,10 +8,10 @@ Tests authentication and connectivity to Wazuh VM:
 3. Basic API calls
 4. Index queries
 """
+# ruff: noqa: E402
 
 import asyncio
 import sys
-import os
 from pathlib import Path
 
 # Add project root to path (parent of scripts directory)
@@ -37,7 +37,6 @@ async def test_wazuh_api():
         # Initialize client
         wazuh_url = f"{settings.WAZUH_API_HOST}:{settings.WAZUH_API_PORT}"
         print(f"📡 Connecting to: {wazuh_url}")
-        print(f"👤 Username: {settings.WAZUH_API_USERNAME}")
 
         client = WazuhClient(
             wazuh_url, settings.WAZUH_API_USERNAME, settings.WAZUH_API_PASSWORD
@@ -48,7 +47,6 @@ async def test_wazuh_api():
 
         if client.token:
             print("✅ Authentication successful!")
-            print(f"🎫 Token: {client.token[:50]}...")
         else:
             print("❌ Authentication failed - no token received")
             return False
@@ -83,7 +81,7 @@ async def test_wazuh_api():
         manager_stats = await client.get_manager_stats()
 
         if manager_stats:
-            print(f"✅ Manager stats retrieved successfully")
+            print("✅ Manager stats retrieved successfully")
 
         # Get rules
         print("\n📜 Fetching rules...")
@@ -126,7 +124,7 @@ async def test_wazuh_indexer():
         print("\n💚 Checking cluster health...")
         health_query = {"query": {"match_all": {}}, "size": 0}
 
-        result = execute_query(["wazuh-alerts-*"], health_query)
+        result = execute_query("wazuh-alerts-*", health_query)
 
         if result:
             total_hits = result.get("hits", {}).get("total", {})
@@ -135,7 +133,7 @@ async def test_wazuh_indexer():
             else:
                 count = total_hits
 
-            print(f"✅ Indexer is accessible!")
+            print("✅ Indexer is accessible!")
             print(f"📊 Total alerts in wazuh-alerts-*: {count}")
 
             if count == 0:
@@ -149,7 +147,7 @@ async def test_wazuh_indexer():
         indices_query = {"query": {"match_all": {}}, "size": 0}
 
         try:
-            result = execute_query(["wazuh-*"], indices_query)
+            result = execute_query("wazuh-*", indices_query)
             print("✅ Wazuh indices are accessible")
         except Exception as e:
             print(f"⚠️  Could not query indices: {e}")
@@ -192,7 +190,8 @@ async def test_dsl_query():
 
         # Try to execute it
         print("\n🚀 Executing DSL query...")
-        result = execute_query(plan.indices, dsl)
+        indices = plan.indices if isinstance(plan.indices, str) else ",".join(plan.indices)
+        result = execute_query(indices, dsl)
 
         if result:
             total_hits = result.get("hits", {}).get("total", {})
@@ -201,13 +200,13 @@ async def test_dsl_query():
             else:
                 count = total_hits
 
-            print(f"✅ Query executed successfully!")
+            print("✅ Query executed successfully!")
             print(f"   Found {count} alert(s) with level >= 5 in last 24h")
 
             # Show sample hits
             hits = result.get("hits", {}).get("hits", [])
             if hits:
-                print(f"\n   Sample alerts:")
+                print("\n   Sample alerts:")
                 for hit in hits[:3]:
                     source = hit.get("_source", {})
                     rule = source.get("rule", {})
@@ -232,7 +231,7 @@ async def main():
     print("  WAZUH MCP CONNECTION TEST SUITE")
     print("🔥" * 35)
 
-    print(f"\n📋 Configuration:")
+    print("\n📋 Configuration:")
     print(f"   Wazuh API: {settings.WAZUH_API_HOST}:{settings.WAZUH_API_PORT}")
     print(f"   Indexer: {settings.OPENSEARCH_HOST}")
     print(f"   SSL Verify: {settings.WAZUH_VERIFY_SSL}")

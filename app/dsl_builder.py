@@ -11,23 +11,21 @@ Converts WazuhSearchPlan to OpenSearch DSL with support for:
 - Highlighting
 """
 
-import json
-import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
+
+from app.logging_config import get_logger
 
 from .config import settings
+from .validators import FIELD_TYPES
 from .schemas import (
     AggregationConfig,
     AggregationType,
     FilterItem,
     OpEnum,
-    SortItem,
     WazuhSearchPlan,
 )
 
-# Debug logger
-logger = logging.getLogger("wazuh-dsl-builder")
-logger.setLevel(logging.DEBUG)
+logger = get_logger("wazuh-dsl-builder")
 
 # ============================================================================
 # FIELD MAPPING HELPERS
@@ -92,6 +90,11 @@ def filter_to_clause(f: FilterItem) -> Dict[str, Any]:
 
     # Text contains (full-text match)
     if op == OpEnum.CONTAINS:
+        # For keyword fields (including keyword arrays like rule.groups), "contains" is most
+        # commonly used to express membership, not substring search. Use term for keyword.
+        ftype = FIELD_TYPES.get(f.field)
+        if ftype == "keyword":
+            return {"term": {field_exact: val}}
         return {"match": {field_text: {"query": val, "operator": "and"}}}
 
     # Value in list
@@ -161,7 +164,7 @@ def filter_to_clause(f: FilterItem) -> Dict[str, Any]:
 # ============================================================================
 
 
-def build_aggregation(agg: AggregationConfig) -> Dict[str, Any]:
+def build_aggregation(agg: AggregationConfig, *, time_zone: str | None = None) -> Dict[str, Any]:
     """Build OpenSearch aggregation from config."""
     result: Dict[str, Any] = {}
 
@@ -177,6 +180,8 @@ def build_aggregation(agg: AggregationConfig) -> Dict[str, Any]:
             hist_config["fixed_interval"] = agg.fixed_interval
         else:
             hist_config["calendar_interval"] = "1h"  # Default
+        if time_zone:
+            hist_config["time_zone"] = time_zone
         result = {"date_histogram": hist_config}
 
     elif agg.type == AggregationType.HISTOGRAM:
@@ -202,12 +207,14 @@ def build_aggregation(agg: AggregationConfig) -> Dict[str, Any]:
 
     elif agg.type == AggregationType.PERCENTILES:
         result = {"percentiles": {"field": agg.field}}
+        if agg.percents:
+            result["percentiles"]["percents"] = agg.percents
 
     # Handle nested sub-aggregations
     if agg.sub_aggregations:
         result["aggs"] = {}
         for sub_agg in agg.sub_aggregations:
-            result["aggs"][sub_agg.name] = build_aggregation(sub_agg)
+            result["aggs"][sub_agg.name] = build_aggregation(sub_agg, time_zone=time_zone)
 
     return result
 
@@ -273,6 +280,18 @@ def build_dsl(plan: WazuhSearchPlan) -> Dict[str, Any]:
     # QUERY STRING (Full-text search)
     # -------------------------------------------------------------------------
     if plan.query_string:
+        if plan.query_string_fields and len(plan.query_string_fields) > settings.MAX_QUERY_STRING_FIELDS:
+            raise ValueError(
+                f"Too many query_string_fields ({len(plan.query_string_fields)}). "
+                f"Max allowed: {settings.MAX_QUERY_STRING_FIELDS}"
+            )
+
+        # Safety: if query_string_fields is omitted, OpenSearch may apply the query
+        # across the index default field(s) (often effectively "all fields"), which
+        # can hit maxClauseCount. Prefer a safe, curated field list by default.
+        if not plan.query_string_fields:
+            plan.query_string_fields = settings.DEFAULT_QUERY_STRING_FIELDS
+
         qs_config: Dict[str, Any] = {
             "query_string": {"query": plan.query_string, "default_operator": "AND"}
         }
@@ -324,7 +343,7 @@ def build_dsl(plan: WazuhSearchPlan) -> Dict[str, Any]:
     if plan.aggregations:
         body["aggs"] = {}
         for agg in plan.aggregations:
-            body["aggs"][agg.name] = build_aggregation(agg)
+            body["aggs"][agg.name] = build_aggregation(agg, time_zone=plan.time.timezone)
 
         # If only aggregations, set size to 0 to skip hits
         if plan.size == 0:
@@ -356,18 +375,20 @@ def build_dsl(plan: WazuhSearchPlan) -> Dict[str, Any]:
     body["track_total_hits"] = True  # Get accurate count
 
     # -------------------------------------------------------------------------
-    # DEBUG LOGGING
+    # DEBUG LOGGING (disabled by default via LOG_LEVEL=INFO)
     # -------------------------------------------------------------------------
-    logger.debug("=" * 60)
-    logger.debug("DSL QUERY GENERATED")
-    logger.debug("=" * 60)
-    logger.debug(f"Indices: {plan.indices}")
-    logger.debug(f"Time: {plan.time.from_} to {plan.time.to}")
-    logger.debug(f"Filters: {len(plan.filters or [])}")
-    logger.debug(f"Aggregations: {len(plan.aggregations or [])}")
-    logger.debug(f"Size: {body.get('size', 'default')}")
-    logger.debug(f"DSL Body:\n{json.dumps(body, indent=2, default=str)}")
-    logger.debug("=" * 60)
+    log_fields: dict[str, Any] = {
+        "indices": plan.indices,
+        "time_from": plan.time.from_,
+        "time_to": plan.time.to,
+        "filter_count": len(plan.filters or []),
+        "aggregation_count": len(plan.aggregations or []),
+        "size": body.get("size", "default"),
+    }
+    if settings.LOG_DSL_BODY:
+        # WARNING: DSL can contain user query strings / PII; keep off in production.
+        log_fields["dsl"] = body
+    logger.debug("dsl_generated", **log_fields)
 
     return body
 
